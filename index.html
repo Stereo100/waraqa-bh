@@ -52,7 +52,7 @@ function render(){
   const players=s.players.map((p,i)=>`<span class="p ${s.state==='play'&&i===s.turn?'now':''}">${p.online?'🟢':'⚪'} ${esc(p.name)}${i===s.you?' (أنت)':''}${s.state==='lobby'?'':' · '+p.count}</span>`).join('');
   let h=`<div>رمز الغرفة: <b>${s.code}</b></div><div>${players}</div>`;
   const startBtn=t=>s.you===0?`<button onclick="api({type:'start'})">${t}</button>`:'<p>بانتظار صاحب الغرفة</p>';
-  if(s.state==='lobby') h+='<p>أرسل الرمز لأصحابك</p>'+startBtn('ابدأ اللعب');
+  if(s.state==='lobby') h+='<p>أرسل الرمز لأصحابك</p>'+startBtn('ابدأ اللعب')+(s.you===0&&s.players.length<4?`<br><button onclick="api({type:'bot'})">أضف بوت 🤖</button>`:'');
   else if(s.state==='end') h+=`<h2>🏆 الفائز: ${esc(s.winner)}</h2>`+startBtn('جولة جديدة');
   else{
     h+=`<p>${esc(s.msg)}</p><div class="card ${s.color}">${face(s.top)}</div><p>اللون: <b>${N[s.color]}</b></p><h3>${s.turn===s.you?'دورك':'دور '+esc(s.players[s.turn].name)}</h3>`;

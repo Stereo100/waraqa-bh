@@ -34,6 +34,12 @@ function act(room,idx,m){
     if(room.players.length<2) return 'تحتاج لاعبين على الأقل';
     start(room); return;
   }
+  if(m.type==='bot'){
+    if(idx!==0) return 'صاحب الغرفة فقط يضيف بوت';
+    if(room.state!=='lobby') return 'اللعبة بدأت';
+    if(room.players.length>=4) return 'الغرفة ممتلئة';
+    room.players.push({name:'بوت '+room.players.length,token:crypto.randomUUID(),hand:[],res:null,bot:true}); return;
+  }
   if(room.state!=='play') return 'اللعبة لم تبدأ';
   if(m.type==='last'){ p.said=true; room.msg=p.name+': آخر ورقة!'; return; }
   if(room.turn!==idx) return 'مو دورك';
@@ -67,8 +73,27 @@ const view=(room,p)=>({code:room.code,state:room.state,you:room.players.indexOf(
   color:room.color,top:room.pile[room.pile.length-1]||null,winner:room.winner,msg:room.msg,
   hand:p.hand.map(c=>({...c,ok:room.state==='play'&&room.players[room.turn]===p&&playable(room,c)&&(room.drawn===null||room.drawn===c.id)})),
   drawn:room.players[room.turn]===p&&room.drawn!==null,
-  players:room.players.map(q=>({name:q.name,count:q.hand.length,online:!!q.res}))});
-const push=room=>{room.used=Date.now(); for(const p of room.players) if(p.res) p.res.write(`data: ${JSON.stringify(view(room,p))}\n\n`);};
+  players:room.players.map(q=>({name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
+function botTurn(room){
+  room.timer=null;
+  const idx=room.turn, p=room.players[idx];
+  if(room.state!=='play'||!p.bot) return;
+  const ok=p.hand.filter(c=>playable(room,c)&&(room.drawn===null||room.drawn===c.id));
+  const card=ok.find(c=>c.c!=='w')||ok[0];
+  if(card){
+    if(p.hand.length===2) p.said=true;
+    const count=c=>p.hand.filter(x=>x.c===c&&x.id!==card.id).length;
+    act(room,idx,{type:'play',card:card.id,color:[...COLORS].sort((a,b)=>count(b)-count(a))[0]});
+  } else act(room,idx,{type:room.drawn===null?'draw':'pass'});
+  push(room);
+}
+function push(room){
+  // the room stays alive only while a person is connected
+  if(room.players.some(p=>p.res)) room.used=Date.now();
+  for(const p of room.players) if(p.res) p.res.write(`data: ${JSON.stringify(view(room,p))}\n\n`);
+  if(room.state==='play'&&room.players[room.turn].bot&&!room.timer&&room.players.some(p=>p.res))
+    room.timer=setTimeout(botTurn,Number(process.env.BOT_MS||1200),room);
+}
 
 const json=(res,code,o)=>{res.writeHead(code,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(o));};
 const server=http.createServer((req,res)=>{

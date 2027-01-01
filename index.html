@@ -52,13 +52,57 @@ button:active{transform:translateY(4px);box-shadow:0 1px 0 #9a6400}
 </style></head><body><div id="app"></div>
 <script>
 const app=document.getElementById('app');
+// all sounds are synthesized here, so there are no audio files to upload
+let ac=null,muted=false,noteNo=0;
+try{muted=localStorage.getItem('bhmute')==='1';}catch{}
+function tone(f,t=.12,type='sine',vol=.12,delay=0){
+  if(!ac||muted)return;const at=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(vol,at+.01);
+  g.gain.exponentialRampToValueAtTime(.0001,at+t);o.connect(g).connect(ac.destination);o.start(at);o.stop(at+t+.02);
+}
+const seq=(list,gap,type)=>list.forEach((f,i)=>tone(f,.18,type,.12,i*gap));
+const SFX={
+  click:()=>tone(660,.07,'triangle'),
+  card:()=>{tone(300,.08,'square',.07);tone(520,.1,'triangle',.12,.05);},
+  draw:()=>seq([240,190],.07,'triangle'),
+  turn:()=>seq([784,1047],.12,'sine'),
+  last:()=>seq([880,880,1175],.11,'square'),
+  start:()=>seq([392,523,659,784],.1,'triangle'),
+  win:()=>seq([523,659,784,1047,784,1047],.14,'triangle'),
+  lose:()=>seq([392,330,262],.22,'sine'),
+  error:()=>tone(150,.2,'sawtooth',.08)
+};
+const TUNE=[262,330,392,523,392,330,294,370,440,587,440,370,220,262,330,440,330,262,247,294,392,494,392,294];
+setInterval(()=>{
+  if(!ac||muted||document.hidden||(s&&s.state==='play'))return;
+  tone(TUNE[noteNo%TUNE.length],.5,'sine',.05);
+  if(noteNo%6===0)tone(TUNE[noteNo%TUNE.length]/2,1.6,'triangle',.05);
+  noteNo++;
+},300);
+// phones only allow sound after a tap
+addEventListener('pointerdown',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch{}},true);
+addEventListener('click',e=>{if(e.target.closest('button'))SFX.click();},true);
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume();});
+function toggleSound(b){muted=!muted;try{localStorage.setItem('bhmute',muted?'1':'0');}catch{}b.textContent=muted?'🔇':'🔊';}
+const soundBtn=()=>`<button onclick="toggleSound(this)" aria-label="الصوت">${muted?'🔇':'🔊'}</button>`;
+function sounds(a,b){
+  if(!a)return;
+  if(b.state==='play'&&a.state!=='play')SFX.start();
+  else if(b.state==='end'&&a.state==='play')(b.winner===b.players[b.you].name?SFX.win:SFX.lose)();
+  else if(b.state==='play'){
+    if(b.msg.endsWith('آخر ورقة!')&&b.msg!==a.msg)SFX.last();
+    else if(b.top.id!==a.top.id)SFX.card();
+    else if(b.players.some((p,i)=>p.count>a.players[i].count))SFX.draw();
+    if(b.turn===b.you&&a.turn!==b.you)setTimeout(SFX.turn,350);
+  }
+}
 const L={skip:'⊘',rev:'⇄',wild:'★'},N={r:'أحمر',y:'أصفر',g:'أخضر',b:'أزرق'},HEX={r:'#d62839',y:'#e0a100',g:'#2a9d4b',b:'#1d6fd8'};
 const FACES=['🦅','🐪','🐬','🦊','🐯','🐼'];
 let me=null,s=null,es=null,pick=null,lastTop=null,avatar=FACES[0],error='';
 try{me=JSON.parse(sessionStorage.getItem('bh'));avatar=localStorage.getItem('bhav')||avatar;}catch{}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const av=a=>`<div class="av">${a.startsWith('data:')?`<img src="${a}" alt="">`:a}</div>`;
-const say=t=>{error=t;const e=document.getElementById('err');if(e)e.textContent=t;};
+const say=t=>{if(t)SFX.error();error=t;const e=document.getElementById('err');if(e)e.textContent=t;};
 async function api(o){
   say('');
   try{const r=await fetch('/api',{method:'POST',body:JSON.stringify({...me,...o})});const j=await r.json();
@@ -68,7 +112,7 @@ async function api(o){
 function leave(){if(es)es.close();me=s=pick=lastTop=null;try{sessionStorage.removeItem('bh');}catch{}home();}
 function connect(){
   es=new EventSource('/events?code='+me.code+'&token='+me.token);
-  es.onmessage=e=>{s=JSON.parse(e.data);render();};
+  es.onmessage=e=>{const prev=s;s=JSON.parse(e.data);sounds(prev,s);render();};
   es.onerror=()=>{if(es.readyState===2){leave();say('انتهت الغرفة');}};
 }
 async function enter(type){
@@ -88,7 +132,7 @@ function photo(input){
   img.src=url;
 }
 function home(){
-  app.innerHTML=`<h1>ورقة BH</h1><div id="err">${esc(error)}</div>${av(avatar)}
+  app.innerHTML=`${soundBtn()}<h1>ورقة BH</h1><div id="err">${esc(error)}</div>${av(avatar)}
   <div class="faces">${FACES.map(x=>`<button class="${x===avatar?'sel':''}" onclick="setFace('${x}')">${x}</button>`).join('')}</div>
   <label>أو صورتك: <input type="file" accept="image/*" onchange="photo(this)"></label><br>
   <input id="name" placeholder="اسمك" maxlength="14"><br><button onclick="enter('create')">إنشاء غرفة</button><hr>
@@ -104,7 +148,7 @@ const FROM={2:[[0,-150]],3:[[-130,-90],[130,-90]],4:[[-140,-40],[0,-150],[140,-4
 function render(){
   const old=app.querySelector('.hand'),scroll=old?old.scrollLeft:null;
   const n=s.players.length,rel=i=>(i-s.you+n)%n;
-  let h=`<div class="top"><span>رمز الغرفة: <b>${s.code}</b></span><button onclick="leave()">خروج</button></div><div id="err">${esc(error)}</div>`;
+  let h=`<div class="top"><span>رمز الغرفة: <b>${s.code}</b></span><span>${soundBtn()}<button onclick="leave()">خروج</button></span></div><div id="err">${esc(error)}</div>`;
   const startBtn=t=>s.you===0?`<button onclick="api({type:'start'})">${t}</button>`:'<p>بانتظار صاحب الغرفة</p>';
   const list=()=>`<div class="list">${s.players.map(p=>`<div>${av(p.avatar)}<div>${esc(p.name)}</div></div>`).join('')}</div>`;
   if(s.state==='lobby') h+='<h2>أرسل الرمز لأصحابك</h2>'+list()+startBtn('ابدأ اللعب')+(s.you===0&&n<4?`<br><button onclick="api({type:'bot'})">أضف بوت 🤖</button>`:'');

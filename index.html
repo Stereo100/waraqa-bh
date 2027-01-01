@@ -98,6 +98,43 @@ nav button{font-size:12px;padding:10px 4px}
 #emo{display:flex;flex-wrap:wrap;justify-content:center;margin:4px 0}
 #emo button{font-size:28px;padding:6px 9px;margin:3px;background:#ffffff18;box-shadow:none}
 .bubble{position:fixed;font-size:52px;z-index:22;pointer-events:none;filter:drop-shadow(0 6px 6px #000a)}
+#app.lobby{max-width:960px;padding:10px max(10px,env(safe-area-inset-right)) 10px max(10px,env(safe-area-inset-left))}
+.lb{display:grid;gap:10px;grid-template-areas:"top" "main" "side" "nav"}
+.lbtop{grid-area:top;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.me{display:flex;align-items:center;gap:8px;background:#fff;color:#4a0a18;border-radius:40px;padding:4px 14px 4px 4px;text-align:right}
+.me .av{width:46px;height:46px;margin:0;border-color:#c8102e}.me small{display:block;font-size:12px}
+.xp{width:84px;height:5px;background:#0002;border-radius:5px;overflow:hidden}.xp i{display:block;height:100%;background:#c8102e}
+.grow{flex:1}
+.lbmain{grid-area:main;background:linear-gradient(170deg,#fff,#f6e3e6);color:#3b0913;border-radius:26px;padding:12px;box-shadow:0 8px 0 #8d0b20,0 16px 30px #000a;position:relative;min-width:0}
+.lbmain::before{content:'';display:block;height:12px;margin:-12px -12px 10px;border-radius:26px 26px 0 0;background:linear-gradient(135deg,#c8102e 25%,#0000 25%) 0 0/20px 20px,linear-gradient(45deg,#c8102e 25%,#fff 25%) 0 0/20px 20px}
+.seg{display:flex;gap:6px;margin:8px 0}
+.seg button{flex:1;margin:0;padding:10px 4px;background:#3b09130f;color:#3b0913;box-shadow:none;border:2px solid #0000}
+.seg button.sel{background:#c8102e;color:#fff;border-color:#8d0b20}
+.go{display:flex;gap:8px}.go button{margin:0}
+.go .play{flex:3;font-size:26px;color:#fff;background:linear-gradient(#e8213f,#a3071f);box-shadow:0 6px 0 #6d0620}
+.go .train{flex:1;background:linear-gradient(#25b6c4,#08707e);color:#fff;box-shadow:0 6px 0 #05505a}
+.room{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:10px}
+.room input:not([type=file]){width:120px;margin:4px;border:2px solid #c8102e55}.room button{padding:10px 12px;font-size:15px}
+.lbside{grid-area:side;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.lbside button,.lbnav button{position:relative;margin:0;background:#ffffff14;color:#fff;box-shadow:none;border:1px solid #ffffff2a;padding:8px 2px;font-size:13px}
+.lbside button span,.lbnav button span{display:block;font-size:24px}
+.lbside button em{position:absolute;top:-6px;left:-4px;background:#e8213f;border-radius:20px;font-style:normal;font-size:12px;padding:0 7px}
+.lbnav{grid-area:nav;display:flex;gap:8px}.lbnav button{flex:1}.lbmain h2{margin:6px 0}.lbmain .row{border-color:#3b091322}.lbmain .item{background:#3b09130d}.lbnav button.sel,.lbside button.sel{background:#fff;color:#8d0b20}
+@media(orientation:landscape){
+ .lb{grid-template-areas:"top top" "main side" "nav nav";grid-template-columns:1fr 190px}
+ .lbside{grid-template-columns:1fr 1fr;align-content:start}
+}
+html{background:#16070f}
+#app.lobby{padding-bottom:10px}.lbmain #err:empty{display:none}
+@media(orientation:landscape) and (max-height:520px){
+ #app.lobby{padding-top:6px;padding-bottom:6px}.lb{gap:6px}
+ .lbtop button{padding:5px 10px;margin:0;font-size:15px}.me .av{width:36px;height:36px;font-size:20px}
+ .lbmain{padding:8px}.lbmain::before{height:6px;margin:-8px -8px 4px}.lbmain p{margin:2px;font-size:13px}
+ .seg{margin:5px 0}.seg button{padding:6px 4px;font-size:15px}.go .play{font-size:21px;padding:8px}.go .train{padding:8px}
+ .room{margin-top:8px}.room input:not([type=file]),.room button{padding:6px 10px;font-size:14px;margin:2px 4px}
+ .lbside button,.lbnav button{padding:4px 2px}.lbside button span{font-size:20px}
+ .lbnav button span{display:inline;font-size:16px;margin-left:6px}
+}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><div id="app"></div>
 <script>
@@ -257,7 +294,7 @@ async function quick(){
   for(let i=0;i<3;i++)await api({type:'bot'});
   await api({type:'start'});
 }
-function go(t){tab=t;say('');if(t==='cup')loadCup();render();}
+function go(t){tab=t;say('');if(t==='cup')loadCup();if(t==='top')loadRanks();render();}
 function photo(input){
   const f=input.files[0];if(!f)return;
   const img=new Image(),url=URL.createObjectURL(f);
@@ -271,35 +308,54 @@ const RANKS=[[0,'🥉 برونزي'],[100,'🥈 فضي'],[250,'🥇 ذهبي'],[
 const rankOf=p=>{const rp=p.rp||0,i=RANKS.findLastIndex(r=>rp>=r[0]);return {name:RANKS[i][1],rp,next:RANKS[i+1]};};
 let cup=null;
 async function loadCup(){try{cup=await(await fetch('/cup')).json();if(!s&&tab==='cup')render();}catch{}}
-async function match(mode){const j=await api({type:'match',mode,session});if(j){me=j;try{sessionStorage.setItem('bh',JSON.stringify(j));}catch{}connect();}}
+async function match(mode){const j=await api({type:'match',mode,size,session});if(j){me=j;try{sessionStorage.setItem('bh',JSON.stringify(j));}catch{}connect();}}
 const ITEMS={back:[['back_red','أحمر BH',0],['back_ocean','البحر',150],['back_gold','الذهبي',200],['back_night','الليل',300],['back_pearl','اللؤلؤ',500]],
   table:[['table_green','خضراء',0],['table_blue','زرقاء',200],['table_red','حمراء',250],['table_black','سوداء',400]]};
 const shopItem=(kind,[id,name,price])=>`<div class="item ${id}"><div class="sw ${kind==='back'?'deck':'tb'}"></div><b>${name}</b><br>${
   prof[kind]===id?'✅ مستخدم':`<button onclick="buy('${id}')">${prof.owned.includes(id)?'استخدم':'🪙 '+price}</button>`}</div>`;
+let size=4,kind='casual',ranks=null;
+const KINDS={casual:'🌊 ودية',rank:'🏅 رانك',cup:'🏆 بطولة'};
+const QUESTS=[['play3','العب 3 مباريات','games',3,'🪙 50'],['win1','فز بمباراة','wins',1,'🪙 80'],['rank1','العب مباراة رانك','ranked',1,'🪙 60 + 💎 1']];
+const ready=()=>QUESTS.filter(q=>!prof.day.claimed.includes(q[0])&&prof.day[q[2]]>=q[3]).length;
+async function gift(){const j=await post('/gift',{session});if(j){prof=j.profile;SFX.win();render();}}
+async function claim(id){const j=await post('/mission',{session,id});if(j){prof=j.profile;SFX.win();render();}}
+async function loadRanks(){try{ranks=await(await fetch('/ranking')).json();if(!s&&tab==='top')render();}catch{}}
+function pickSize(n){size=n;render();}
+function pickKind(k){kind=k;render();}
+const playNow=()=>match(kind);
+async function train(){
+  if(!await enter('create'))return;
+  for(let i=1;i<size;i++)await api({type:'bot'});
+  await api({type:'start'});
+}
+const board=(list,key)=>!list?'جاري التحميل…':list.length?list.map((p,i)=>`<div class="row"><span>${['🥇','🥈','🥉'][i]||i+1} ${esc(p.name)}</span><b>${Number(p[key])}</b></div>`).join(''):'ما فيه نتائج بعد، كن الأول';
+function page(rank){
+  if(tab==='play')return `<div class="seg" role="group" aria-label="نوع اللعب">${Object.entries(KINDS).map(([k,t])=>`<button class="${kind===k?'sel':''}" onclick="pickKind('${k}')">${t}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="عدد اللاعبين">${[2,3,4].map(n=>`<button class="${size===n?'sel':''}" onclick="pickSize(${n})">${n} لاعبين</button>`).join('')}</div>
+    <p>${kind==='rank'?`${rank.name} · ${rank.rp} نقطة${rank.next?' · التالي عند '+rank.next[0]:''}`:kind==='cup'?'نقاط أسبوعية وجوهرة للفائز':'مباراة أونلاين بدون خسارة نقاط'}</p>
+    <div class="go"><button class="play" onclick="playNow()">العب</button><button class="train" onclick="train()">تدريب</button></div>
+    <div class="room"><button onclick="enter('create')">غرفة أصحاب</button><input id="code" placeholder="رمز الغرفة" inputmode="numeric" value="${esc(document.getElementById('code')?.value||'')}"><button onclick="enter('join')">دخول</button></div>`;
+  if(tab==='top')return `<h2>🏅 ترتيب الرانك</h2>${board(ranks,'rp')}`;
+  if(tab==='cup')return `<h2>🏆 بطولة الأسبوع</h2><p>تتجدد كل سبت</p>${board(cup&&cup.top,'pts')}<p><button onclick="kind='cup';go('play')">ادخل البطولة</button></p>`;
+  if(tab==='quests')return `<h2>📋 مهام اليوم</h2>${QUESTS.map(([id,t,key,goal,prize])=>`<div class="row" style="align-items:center;border-color:#3b091322"><span>${t}<br><small>${Math.min(prof.day[key],goal)}/${goal} · ${prize}</small></span>${prof.day.claimed.includes(id)?'✅':`<button ${prof.day[key]>=goal?'':'disabled style="opacity:.4"'} onclick="claim('${id}')">استلم</button>`}</div>`).join('')}`;
+  if(tab==='shop')return `<h2>ظهر البطاقات</h2><div class="grid">${ITEMS.back.map(x=>shopItem('back',x)).join('')}</div><h2>الطاولات</h2><div class="grid">${ITEMS.table.map(x=>shopItem('table',x)).join('')}</div><p>💎 شراء الجواهر: قريباً</p>`;
+  return `<h2>⚙️ الإعدادات</h2>${prof.google?'<p>✅ مسجل بحساب Google</p>':config.clientId?'<div id="gbtn" style="display:flex;justify-content:center"></div>':'<p>دخول Google غير مفعّل بعد</p>'}
+    ${config.saved?'':'<p><small>الحفظ الدائم غير مفعّل، وتقدمك ممكن ينمسح عند إعادة تشغيل الخادم.</small></p>'}
+    <input id="pname" maxlength="14" value="${esc(prof.name)}"><button onclick="setProfile({name:document.getElementById('pname').value})">حفظ الاسم</button>
+    <div class="faces">${FACES.map(x=>`<button class="${x===prof.avatar?'sel':''}" onclick="setProfile({avatar:'${x}'})">${x}</button>`).join('')}</div>
+    <h3>الموسيقى</h3>${songs.length?`<p>🎶 ${esc(songs[songNo].replace(/\.mp3$/i,''))}</p><button onclick="nextSong()">التالية ⏭</button>`:TRACKS.map((t,i)=>`<button style="${i===track?'outline:3px solid #c8102e':''}" onclick="setTrack(${i})">🎵 ${t.name}</button>`).join('')}`;
+}
 function home(){
+  app.className='lobby';
   if(!prof){app.innerHTML=`<h1>ورقة BH</h1><div id="err">${esc(error)}</div><p>جاري التحميل…</p><button onclick="refresh()">إعادة المحاولة</button>`;return;}
-  const codeNow=document.getElementById('code')?.value||'';
-  const rank=rankOf(prof);
-  let h=`<div class="bar"><label class="edit" aria-label="غيّر صورتك">${av(prof.avatar)}<input type="file" accept="image/*" hidden onchange="photo(this)"></label><div class="who"><b>${esc(prof.name)}</b><small>${rank.name}</small></div><span class="chip">🪙 ${prof.coins}</span><span class="chip">💎 ${prof.gems}</span>${soundBtn()}</div><div id="err">${esc(error)}</div>`;
-  if(tab==='play')h+=`<div class="hero">${[['r','7',-96,35,-18],['y','⇄',-48,-30,-8],['w','★',0,25,0],['b','+2',48,-35,8],['g','⊘',96,30,18]].map(([c,v,x,a,z],i)=>`<div class="card ${c}" style="--x:${x}px;--a:${a}deg;--z:${z}deg;animation-delay:-${i*.6}s">${v}</div>`).join('')}</div><h1>ورقة BH</h1><div class="menu">
-    <button class="tile t4" onclick="match('rank')"><b>🏅</b><span>لعب رانك<small>${rank.name} · ${rank.rp} نقطة${rank.next?' · التالي عند '+rank.next[0]:''}</small></span></button>
-    <button class="tile t5" onclick="go('cup')"><b>🏆</b><span>البطولة الأسبوعية<small>نافس على الصدارة</small></span></button>
-    <button class="tile t1" onclick="quick()"><b>🤖</b><span>لعب سريع<small>ضد 3 بوتات</small></span></button>
-    <button class="tile t2" onclick="enter('create')"><b>👥</b><span>إنشاء غرفة<small>العب مع أصحابك</small></span></button>
-    <div class="panel"><input id="code" placeholder="رمز الغرفة" inputmode="numeric" value="${esc(codeNow)}"><button onclick="enter('join')">دخول</button></div></div>`;
-  else if(tab==='cup')h+=`<h1>🏆 البطولة</h1><div class="panel">تتجدد كل سبت. الفوز يعطيك نقاط بطولة وجوهرة 💎</div><button class="tile t5" onclick="match('cup')"><b>⚔️</b><span>ادخل غرفة بطولة<small>تبدأ خلال ثواني</small></span></button>
-    <div class="panel"><h3>المتصدرون هذا الأسبوع</h3>${!cup?'جاري التحميل…':cup.top.length?cup.top.map((p,i)=>`<div class="row"><span>${['🥇','🥈','🥉'][i]||i+1} ${esc(p.name)}</span><b>${Number(p.pts)}</b></div>`).join(''):'ما فيه نتائج بعد، كن الأول'}</div>`;
-  else if(tab==='shop')h+=`<h2>ظهر البطاقات</h2><div class="grid">${ITEMS.back.map(x=>shopItem('back',x)).join('')}</div>
-    <h2>الطاولات</h2><div class="grid">${ITEMS.table.map(x=>shopItem('table',x)).join('')}</div>
-    <div class="panel">💎 <b>الجواهر</b><br>قريباً</div><div class="panel">تجمع النقود من اللعب، والفوز يعطيك أكثر.</div>`;
-  else h+=`<div class="panel"><h3>الحساب</h3>${prof.google?'<p>✅ مسجل بحساب Google</p>':config.clientId?'<div id="gbtn" style="display:flex;justify-content:center"></div>':'<p>دخول Google غير مفعّل بعد</p>'}
-      ${config.saved?'':'<p><small>الحفظ الدائم غير مفعّل، وتقدمك ممكن ينمسح عند إعادة تشغيل الخادم.</small></p>'}
-      <input id="pname" maxlength="14" value="${esc(prof.name)}"><button onclick="setProfile({name:document.getElementById('pname').value})">حفظ الاسم</button>
-      <div class="faces">${FACES.map(x=>`<button class="${x===prof.avatar?'sel':''}" onclick="setProfile({avatar:'${x}'})">${x}</button>`).join('')}</div>
-      <label>صورتك: <input type="file" accept="image/*" onchange="photo(this)"></label></div>
-    <div class="panel"><h3>موسيقى القائمة</h3>${songs.length?`<p>🎶 ${esc(songs[songNo].replace(/\.mp3$/i,''))}</p><button onclick="nextSong()">الأغنية التالية ⏭</button>`:TRACKS.map((t,i)=>`<button class="${i===track?'uno':''}" style="display:inline-block;font-size:16px;padding:10px 16px" onclick="setTrack(${i})">🎵 ${t.name}</button>`).join('')}</div>`;
-  h+=`<nav>${[['play','🎮 العب'],['cup','🏆 البطولة'],['shop','🛒 المتجر'],['set','⚙️ الإعدادات']].map(([k,t])=>`<button class="${tab===k?'sel':''}" onclick="go('${k}')">${t}</button>`).join('')}</nav>`;
-  app.innerHTML=h;
+  const rank=rankOf(prof),xp=prof.xp||0,got=prof.day.claimed.includes('gift');
+  const btn=(k,icon,text,badge)=>`<button class="${tab===k?'sel':''}" onclick="go('${k}')"><span>${icon}</span>${text}${badge?`<em>${badge}</em>`:''}</button>`;
+  app.innerHTML=`<div class="lb"><div class="lbtop">
+      <div class="me"><label class="edit" aria-label="غيّر صورتك">${av(prof.avatar)}<input type="file" accept="image/*" hidden onchange="photo(this)"></label><div><b>${esc(prof.name)}</b><small>مستوى ${Math.floor(xp/100)+1} · ${rank.name}</small><div class="xp"><i style="width:${xp%100}%"></i></div></div></div>
+      <span class="grow"></span><span class="chip">🪙 ${prof.coins}</span><span class="chip">💎 ${prof.gems}</span>${soundBtn()}</div>
+    <div class="lbmain"><div id="err" style="color:#a3071f">${esc(error)}</div>${page(rank)}</div>
+    <div class="lbside">${btn('top','📊','الترتيب')}${btn('cup','🏆','البطولة')}${btn('quests','📋','المهام',ready())}<button onclick="gift()" ${got?'disabled style="opacity:.5"':''}><span>🎁</span>${got?'تعال باجر':'هدية اليوم'}${got?'':'<em>50</em>'}</button></div>
+    <div class="lbnav">${btn('play','🏠','الرئيسية')}${btn('shop','🛍️','المتجر')}${btn('set','⚙️','الإعدادات')}</div></div>`;
   const g=document.getElementById('gbtn');
   if(g&&window.google){google.accounts.id.initialize({client_id:config.clientId,callback:r=>login(r.credential)});google.accounts.id.renderButton(g,{theme:'filled_blue',size:'large',shape:'pill'});}
 }
@@ -319,13 +375,14 @@ const SEATS={2:[[50,0]],3:[[17,50],[83,50]],4:[[15,95],[50,0],[85,95]]};
 const FROM={2:[[0,-150]],3:[[-130,-90],[130,-90]],4:[[-140,-40],[0,-150],[140,-40]]};
 function render(){
   if(!s){home();return;}
+  app.className='';
   document.body.className=prof?prof.back+' '+prof.table:'';
   const old=app.querySelector('.hand'),scroll=old?old.scrollLeft:null;
   const n=s.players.length,rel=i=>(i-s.you+n)%n;
   let h=`<div class="top"><span>رمز الغرفة: <b>${s.code}</b></span><span>${soundBtn()}<button onclick="leave()">خروج</button></span></div><div id="err">${esc(error)}</div>`;
   const startBtn=t=>s.mode?'':s.you===0?`<button onclick="api({type:'start'})">${t}</button>`:'<p>بانتظار صاحب الغرفة</p>';
   const list=()=>`<div class="list">${s.players.map((p,i)=>`<div data-seat="${i}">${av(p.avatar)}<div>${esc(p.name)}</div></div>`).join('')}</div>`;
-  if(s.state==='lobby'&&s.mode) h+=`<h2>${s.mode==='rank'?'🏅 مباراة رانك':'🏆 غرفة بطولة'}</h2><p>نبحث عن لاعبين، تبدأ خلال ${Math.ceil(s.startsIn/1000)} ثواني</p>`+list();
+  if(s.state==='lobby'&&s.mode) h+=`<h2>${{casual:'🌊 مباراة ودية',rank:'🏅 مباراة رانك',cup:'🏆 غرفة بطولة'}[s.mode]}</h2><p>نبحث عن لاعبين، تبدأ خلال ${Math.ceil(s.startsIn/1000)} ثواني</p>`+list();
   else if(s.state==='lobby') h+='<h2>أرسل الرمز لأصحابك</h2>'+list()+startBtn('ابدأ اللعب')+(s.you===0&&n<4?`<br><button onclick="api({type:'bot'})">أضف بوت 🤖</button>`:'');
   else if(s.state==='end') h+=`<div class="win">🏆 الفائز<br>${esc(s.winner)}</div>`+list()+startBtn('جولة جديدة');
   else{

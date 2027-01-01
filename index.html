@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ورقة BH</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;min-height:100vh;background:#14213d;color:#fff;text-align:center;padding:16px}
+h1{margin:8px 0 20px}
+input,button{font-size:18px;padding:12px;border-radius:12px;border:0;margin:5px}
+input{width:min(320px,90%);text-align:center}
+button{background:#fca311;color:#000;font-weight:700}
+.card{width:64px;height:94px;border:3px solid #fff;border-radius:10px;font-size:22px;color:#fff;margin:3px;display:inline-flex;align-items:center;justify-content:center;padding:0;text-shadow:0 1px 3px #000}
+.r{background:#d62839}.y{background:#e0a100}.g{background:#2a9d4b}.b{background:#1d6fd8}.w{background:#222}
+.dim{opacity:.4}
+.p{display:inline-block;padding:8px 12px;margin:4px;border-radius:10px;background:#ffffff1a}
+.now{outline:3px solid #fca311}
+#err{color:#ff8a8a;min-height:24px}
+</style></head><body>
+<h1>ورقة BH 🇧🇭</h1><div id="err"></div><div id="app"></div>
+<script>
+const app=document.getElementById('app'),err=document.getElementById('err');
+const L={skip:'⊘',rev:'⇄',wild:'★'},N={r:'أحمر',y:'أصفر',g:'أخضر',b:'أزرق'};
+let me=null,s=null,es=null,pick=null;
+try{me=JSON.parse(sessionStorage.getItem('bh'));}catch{}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function api(o){
+  err.textContent='';
+  try{const r=await fetch('/api',{method:'POST',body:JSON.stringify({...me,...o})});const j=await r.json();
+    if(!r.ok){err.textContent=j.error;return null;}return j;}
+  catch{err.textContent='تعذر الاتصال';return null;}
+}
+function leave(){if(es)es.close();me=s=pick=null;sessionStorage.removeItem('bh');home();}
+function connect(){
+  es=new EventSource('/events?code='+me.code+'&token='+me.token);
+  es.onmessage=e=>{s=JSON.parse(e.data);render();};
+  es.onerror=()=>{if(es.readyState===2){leave();err.textContent='انتهت الغرفة';}};
+}
+async function enter(type){
+  const j=await api({type,name:document.getElementById('name').value,code:type==='join'?document.getElementById('code').value.trim():undefined});
+  if(j){me=j;sessionStorage.setItem('bh',JSON.stringify(j));connect();}
+}
+function home(){
+  app.innerHTML='<input id="name" placeholder="اسمك" maxlength="14"><br><button onclick="enter(\'create\')">إنشاء غرفة</button><hr><input id="code" placeholder="رمز الغرفة" inputmode="numeric"><br><button onclick="enter(\'join\')">دخول</button>';
+}
+const face=c=>L[c.v]||c.v;
+function play(id,c){
+  if(c==='w'){pick=id;render();return;}
+  api({type:'play',card:id});
+}
+function choose(color){const id=pick;pick=null;api({type:'play',card:id,color});render();}
+function render(){
+  const players=s.players.map((p,i)=>`<span class="p ${s.state==='play'&&i===s.turn?'now':''}">${p.online?'🟢':'⚪'} ${esc(p.name)}${i===s.you?' (أنت)':''}${s.state==='lobby'?'':' · '+p.count}</span>`).join('');
+  let h=`<div>رمز الغرفة: <b>${s.code}</b></div><div>${players}</div>`;
+  const startBtn=t=>s.you===0?`<button onclick="api({type:'start'})">${t}</button>`:'<p>بانتظار صاحب الغرفة</p>';
+  if(s.state==='lobby') h+='<p>أرسل الرمز لأصحابك</p>'+startBtn('ابدأ اللعب');
+  else if(s.state==='end') h+=`<h2>🏆 الفائز: ${esc(s.winner)}</h2>`+startBtn('جولة جديدة');
+  else{
+    h+=`<p>${esc(s.msg)}</p><div class="card ${s.color}">${face(s.top)}</div><p>اللون: <b>${N[s.color]}</b></p><h3>${s.turn===s.you?'دورك':'دور '+esc(s.players[s.turn].name)}</h3>`;
+    if(pick!==null&&s.turn===s.you) h+='<div>'+Object.keys(N).map(c=>`<button class="${c}" style="color:#fff" onclick="choose('${c}')">${N[c]}</button>`).join('')+'</div>';
+    h+='<div>'+s.hand.map(c=>`<button class="card ${c.c} ${c.ok?'':'dim'}" onclick="play(${c.id},'${c.c}')">${face(c)}</button>`).join('')+'</div>';
+    if(s.turn===s.you) h+=s.drawn?`<button onclick="api({type:'pass'})">مرّر</button>`:`<button onclick="api({type:'draw'})">اسحب ورقة</button>`;
+    h+=`<button onclick="api({type:'last'})">آخر ورقة!</button>`;
+  }
+  app.innerHTML=h+'<br><button onclick="leave()">خروج</button>';
+}
+me?connect():home();
+</script></body></html>

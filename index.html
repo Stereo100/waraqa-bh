@@ -147,6 +147,13 @@ html{background:#16070f}
 .fx4 .card::before{width:76px;height:76px}
 .card{direction:ltr}
 .ringfx{position:absolute;width:120px;height:120px;border-radius:50%;border:8px solid #ffd978;box-shadow:0 0 40px #ff9d00,inset 0 0 40px #ff3b4e}
+html{overflow-x:hidden}
+.emowrap{position:relative;height:0;z-index:6}
+.emowrap>button{position:absolute;left:18px;top:10px;margin:0;font-size:28px;width:54px;height:54px;padding:0;border-radius:50%}
+.emowrap #emo{position:absolute;left:10px;bottom:-4px;width:212px;margin:0;padding:6px;border-radius:18px;background:#1b0812f2;border:1px solid #fff3;direction:ltr}
+.spin{position:absolute;width:280px;height:280px;border-radius:50%;border:16px dashed #ffd978;box-shadow:0 0 45px #ff9d00}
+.spin b{position:absolute;left:50%;font-size:64px;color:#fff;margin-left:-28px}.spin b:first-child{top:-48px}.spin b:last-child{bottom:-48px;transform:rotate(180deg)}
+.stamp{font-size:170px;font-weight:900;color:#ff3b4e;line-height:1;text-shadow:0 4px 0 #a3071f,0 8px 0 #6d0620,0 16px 30px #000}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><div id="app"></div>
 <script>
@@ -246,6 +253,23 @@ function plusFour(){
   [110,147,196,294].forEach((f,i)=>tone(f,.5,'sawtooth',.09,i*.09));
   setTimeout(()=>box.remove(),2300);
 }
+const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function overlay(html){const box=document.createElement('div');box.className='fx4';box.innerHTML=html;document.body.append(box);setTimeout(()=>box.remove(),1900);return box;}
+function reverseFx(dir){
+  if(still())return;
+  const box=overlay('<div class="spin"><b>➤</b><b>➤</b></div><div class="card w">⇄</div>'),[ring,c]=box.children,d=dir>0?1:-1;
+  ring.animate([{transform:'rotateX(65deg) rotateZ(0deg) scale(.2)',opacity:0},{transform:`rotateX(65deg) rotateZ(${d*360}deg) scale(1)`,opacity:1,offset:.45},{transform:`rotateX(65deg) rotateZ(${d*720}deg) scale(1.5)`,opacity:0}],{duration:1800,easing:'ease-in-out',fill:'both'});
+  c.animate([{transform:'rotateY(0deg) scale(0)'},{transform:`rotateY(${d*540}deg) scale(1.1)`,offset:.5},{transform:`rotateY(${d*720}deg) scale(1)`,offset:.8},{transform:`rotateY(${d*900}deg) scale(0)`}],{duration:1800,fill:'both'});
+  [330,440,587,440,330].forEach((f,i)=>tone(f,.16,'triangle',.12,i*.09));
+}
+function skipFx(seat){
+  if(still())return;
+  const r=app.querySelector(`[data-seat="${seat}"] .av`)?.getBoundingClientRect();
+  const box=overlay('<div class="stamp">⊘</div>'),st=box.firstChild;box.style.background='#0005';
+  const dx=r?r.left+r.width/2-innerWidth/2:0,dy=r?r.top+r.height/2-innerHeight/2:0;
+  st.animate([{transform:'translate3d(0,0,500px) rotateY(-360deg) rotateX(40deg)',opacity:0},{transform:'translate3d(0,0,200px) rotateY(0deg)',opacity:1,offset:.35},{transform:`translate3d(${dx}px,${dy}px,0) rotateY(360deg) scale(.45)`,opacity:1,offset:.65},{transform:`translate3d(${dx}px,${dy}px,0) scale(.55)`,opacity:1,offset:.85},{transform:`translate3d(${dx}px,${dy}px,0) scale(1.1)`,opacity:0}],{duration:1800,easing:'ease-in-out',fill:'both'});
+  tone(520,.2,'square',.08);tone(160,.4,'sawtooth',.14,.9);
+}
 function effects(a,b){
   if(b.state!=='play')return;
   const dealt=!a||a.state!=='play';
@@ -254,12 +278,14 @@ function effects(a,b){
   b.players.forEach((p,i)=>{const k=p.count-a.players[i].count;if(k>0)fly(app.querySelector(`[data-seat="${i}"]`),Math.min(k,6),0);});
   if(b.top.id!==a.top.id&&b.top.v==='+2')banner('+2');
   if(b.top.id!==a.top.id&&b.top.v==='+4')plusFour();
+  if(b.top.id!==a.top.id&&b.top.v==='rev')reverseFx(b.dir);
+  if(b.top.id!==a.top.id&&b.top.v==='skip'){const n=b.players.length;skipFx(((a.turn+a.dir)%n+n)%n);}
   if(b.msg!==a.msg&&b.msg.endsWith('آخر ورقة!'))banner('UNB!');
 }
 let emoOpen=false;
 function toggleEmo(){emoOpen=!emoOpen;render();}
 function sendEmo(e){emoOpen=false;render();api({type:'emoji',e});}
-const emoBar=()=>`<button onclick="toggleEmo()" aria-label="ايموجي">😀</button>`+(emoOpen?`<div id="emo">${['😂','😎','😡','😭','😱','🔥','👏','❤️'].map(e=>`<button onclick="sendEmo('${e}')">${e}</button>`).join('')}</div>`:'');
+const emoBar=()=>`<div class="emowrap"><button onclick="toggleEmo()" aria-label="ايموجي">😀</button>`+(emoOpen?`<div id="emo">${['😂','😎','😡','😭','😱','🔥','👏','❤️'].map(e=>`<button onclick="sendEmo('${e}')">${e}</button>`).join('')}</div>`:'')+'</div>';
 function showEmoji(a,b){
   if(!a||!b.emoji||b.emoji.n===a.emoji?.n)return;
   const seat=app.querySelector(`[data-seat="${b.emoji.from}"]`),r=seat?.getBoundingClientRect();
@@ -291,9 +317,9 @@ const EN={'ورقة BH':'Waraqa BH','العب':'Play','تدريب':'Practice','�
 '⚙️ الإعدادات':'⚙️ Settings','✅ مسجل بحساب Google':'✅ Signed in with Google','دخول Google غير مفعّل بعد':'Google sign-in is not set up yet','الحفظ الدائم غير مفعّل، وتقدمك ممكن ينمسح عند إعادة تشغيل الخادم.':'Permanent saving is off. Progress may be lost when the server restarts.','حفظ الاسم':'Save name','الموسيقى':'Music','التالية ⏭':'Next ⏭','🎵 هادئة':'🎵 Calm','🎵 حماسية':'🎵 Energetic','🎵 خليجية':'🎵 Gulf','🎵 ليلية':'🎵 Night',
 'أرسل الرمز لأصحابك':'Send the code to your friends','ابدأ اللعب':'Start game','أضف بوت 🤖':'Add bot 🤖','بانتظار صاحب الغرفة':'Waiting for the host','جولة جديدة':'New round','🌊 مباراة ودية':'🌊 Casual match','🏅 مباراة رانك':'🏅 Ranked match','🏆 غرفة بطولة':'🏆 Cup room',
 'دورك!':'Your turn!','اسحب ورقة':'Draw a card','مرّر':'Pass','آخر ورقة!':'Last card!','أحمر':'Red','أصفر':'Yellow','أخضر':'Green','أزرق':'Blue','بدأت اللعبة':'Game started',
-'اكتب اسمك':'Enter your name','الرمز غير صحيح':'Wrong code','اللعبة بدأت':'Game already started','الغرفة ممتلئة':'Room is full','مو دورك':'Not your turn','ما تنلعب هذه الورقة':'You cannot play this card','النقود ما تكفي':'Not enough coins','انتهت الغرفة':'Room closed','تعذر الاتصال':'Connection failed','انتظر شوي':'Wait a moment','استلمت هدية اليوم':'Gift already claimed','سجل الدخول من جديد':'Please sign in again','تحتاج لاعبين على الأقل':'Need at least 2 players','العب الورقة المسحوبة أو مرّر':'Play the drawn card or pass','سحبت خلاص، العب أو مرّر':'Already drew: play or pass','هذي مباراة تلقائية':'This is an automatic match'};
+'اكتب اسمك':'Enter your name','الرمز غير صحيح':'Wrong code','اللعبة بدأت':'Game already started','الغرفة ممتلئة':'Room is full','مو دورك':'Not your turn','ما تنلعب هذه الورقة':'You cannot play this card','النقود ما تكفي':'Not enough coins','انتهت الغرفة':'Room closed','تعذر الاتصال':'Connection failed','انتظر شوي':'Wait a moment','رقم الهاتف':'Phone number','الدفع غير مفعّل بعد':'Payments are not set up yet','اكتب رقم هاتف من 8 أرقام':'Enter an 8-digit phone number','تم الاشتراك':'Subscription active','ما اكتملت عملية الدفع':'Payment was not completed','اشتراك':'Subscribe','تمديد':'Extend','استلمت هدية اليوم':'Gift already claimed','سجل الدخول من جديد':'Please sign in again','تحتاج لاعبين على الأقل':'Need at least 2 players','العب الورقة المسحوبة أو مرّر':'Play the drawn card or pass','سحبت خلاص، العب أو مرّر':'Already drew: play or pass','هذي مباراة تلقائية':'This is an automatic match'};
 const RULES=[[/^مستوى (\d+) · /,'Level $1 · '],[/🥉 برونزي/,'🥉 Bronze'],[/🥈 فضي/,'🥈 Silver'],[/🥇 ذهبي/,'🥇 Gold'],[/💠 بلاتيني/,'💠 Platinum'],[/💎 ماسي/,'💎 Diamond'],[/(\d+) نقطة/,'$1 pts'],[/التالي عند/,'next at'],
-[/👑 VIP حتى/,'👑 VIP until'],[/^ينتهي:/,'Ends:'],[/^تمديد 30 يوم/,'Extend 30 days'],[/^اشتراك 30 يوم/,'Subscribe 30 days'],[/نبحث عن لاعبين، تبدأ خلال (\d+) ثواني/,'Finding players, starting in $1s'],[/🏆 الفائز/,'🏆 Winner'],[/^الفائز/,'Winner'],[/^دور /,'Turn: '],[/\(أنت\)/,'(you)'],[/بوت (\d)/g,'Bot $1'],
+[/([\d.]+) د\.ب لمدة 30 يوم/,'BHD $1 for 30 days'],[/👑 VIP حتى/,'👑 VIP until'],[/^ينتهي:/,'Ends:'],[/^تمديد 30 يوم/,'Extend 30 days'],[/^اشتراك 30 يوم/,'Subscribe 30 days'],[/نبحث عن لاعبين، تبدأ خلال (\d+) ثواني/,'Finding players, starting in $1s'],[/🏆 الفائز/,'🏆 Winner'],[/^الفائز/,'Winner'],[/^دور /,'Turn: '],[/\(أنت\)/,'(you)'],[/بوت (\d)/g,'Bot $1'],
 [/ لعب ورقة$/,' played a card'],[/ سحب ورقة$/,' drew a card'],[/ خلص وقته وسحب 2$/,' ran out of time and drew 2'],[/ نسي "آخر ورقة" وسحب 2$/,' forgot "Last card" and drew 2'],[/: آخر ورقة!$/,': Last card!']];
 let lang='ar';
 try{lang=localStorage.getItem('bhlang')==='en'?'en':'ar';}catch{}
@@ -380,7 +406,7 @@ const shopItem=(kind,[id,name,price])=>`<div class="item ${id}"><div class="sw $
 let size=4,kind='casual',ranks=null;
 const isVip=()=>(prof.vip||0)>Date.now();
 const vipDate=()=>new Date(prof.vip).toLocaleDateString('en-GB',{timeZone:'Asia/Bahrain'});
-async function buyVip(){const j=await post('/vip',{session});if(j){prof=j.profile;SFX.win();render();}}
+async function buyVip(){const j=await post('/vip',{session,phone:document.getElementById('phone').value});if(j&&/^https:/.test(j.url))location.href=j.url;}
 const KINDS={casual:'🌊 ودية',rank:'🏅 رانك',cup:'🏆 بطولة'};
 const QUESTS=[['play3','العب 3 مباريات','games',3,'🪙 50'],['win1','فز بمباراة','wins',1,'🪙 80'],['rank1','العب مباراة رانك','ranked',1,'🪙 60 + 💎 1']];
 const ready=()=>QUESTS.filter(q=>!prof.day.claimed.includes(q[0])&&prof.day[q[2]]>=q[3]).length;
@@ -405,7 +431,7 @@ function page(rank){
   if(tab==='top')return `<h2>🏅 ترتيب الرانك</h2>${board(ranks,'rp')}`;
   if(tab==='cup')return `<h2>🏆 بطولة الأسبوع</h2><p>تتجدد كل سبت</p>${board(cup&&cup.top,'pts')}<p><button onclick="kind='cup';go('play')">ادخل البطولة</button></p>`;
   if(tab==='quests')return `<h2>📋 مهام اليوم</h2>${QUESTS.map(([id,t,key,goal,prize])=>`<div class="row" style="align-items:center;border-color:#3b091322"><span>${t}<br><small>${Math.min(prof.day[key],goal)}/${goal} · ${prize}</small></span>${prof.day.claimed.includes(id)?'✅':`<button ${prof.day[key]>=goal?'':'disabled style="opacity:.4"'} onclick="claim('${id}')">استلم</button>`}</div>`).join('')}`;
-  if(tab==='shop')return `<div class="panel vip"><h2>👑 VIP</h2><p>اسم ذهبي وتاج، ونقود أكثر 50% بعد كل مباراة</p>${isVip()?`<p><b>ينتهي: ${vipDate()}</b></p>`:''}<button onclick="buyVip()">${isVip()?'تمديد':'اشتراك'} 30 يوم · 🪙 500</button></div><h2>ظهر البطاقات</h2><div class="grid">${ITEMS.back.map(x=>shopItem('back',x)).join('')}</div><h2>الطاولات</h2><div class="grid">${ITEMS.table.map(x=>shopItem('table',x)).join('')}</div><p>💎 شراء الجواهر: قريباً</p>`;
+  if(tab==='shop')return `<div class="panel vip"><h2>👑 VIP</h2><p>اسم ذهبي وتاج، ونقود أكثر 50% بعد كل مباراة</p>${isVip()?`<p><b>ينتهي: ${vipDate()}</b></p>`:''}<p><b>${Number(config.vipPrice||1.5).toFixed(3)} د.ب لمدة 30 يوم</b></p>${config.pay?`<input id="phone" inputmode="tel" maxlength="8" placeholder="رقم الهاتف"><button onclick="buyVip()">${isVip()?'تمديد':'اشتراك'}</button>`:'<p>الدفع غير مفعّل بعد</p>'}</div><h2>ظهر البطاقات</h2><div class="grid">${ITEMS.back.map(x=>shopItem('back',x)).join('')}</div><h2>الطاولات</h2><div class="grid">${ITEMS.table.map(x=>shopItem('table',x)).join('')}</div><p>💎 شراء الجواهر: قريباً</p>`;
   return `<h2>⚙️ الإعدادات</h2><p><button onclick="toggleLang()">${lang==='ar'?'English':'العربية'}</button></p>${prof.google?'<p>✅ مسجل بحساب Google</p>':config.clientId?'<div id="gbtn" style="display:flex;justify-content:center"></div>':'<p>دخول Google غير مفعّل بعد</p>'}
     ${config.saved?'':'<p><small>الحفظ الدائم غير مفعّل، وتقدمك ممكن ينمسح عند إعادة تشغيل الخادم.</small></p>'}
     <input id="pname" maxlength="14" value="${esc(prof.name)}"><button onclick="setProfile({name:document.getElementById('pname').value})">حفظ الاسم</button>
@@ -431,6 +457,8 @@ async function boot(){
   if(config.clientId){const t=document.createElement('script');t.src='https://accounts.google.com/gsi/client';t.onload=()=>{if(!s)render();};document.head.append(t);}
   try{songs=await(await fetch('/songs')).json();}catch{}
   await login();
+  const paid=new URLSearchParams(location.search).get('paid');
+  if(paid!==null){history.replaceState(null,'','/');tab='shop';render();say(paid==='1'?'تم الاشتراك':'ما اكتملت عملية الدفع');}
   if(me)connect();
 }
 const face=c=>L[c.v]||c.v;
@@ -469,13 +497,14 @@ function draw(){
     } else endAt=0;
     lastTop=s.top.id;
     const mine=s.players[s.you];
+    h+=emoBar();
     h+=`<div data-seat="${s.you}" class="seat ${s.turn===s.you?'now':''}" style="position:static;transform:none;margin:auto">${av(mine.avatar)}<div class="nm ${mine.vip?'vipname':''}">${mine.vip?'👑 ':''}${s.turn===s.you?'دورك!':esc(mine.name)}</div></div>`;
     if(pick!==null&&s.turn===s.you) h+='<div class="pick">'+Object.keys(N).map(c=>`<button class="${c}" onclick="choose('${c}')">${N[c]}</button>`).join('')+'</div>';
     h+='<div class="hand">'+s.hand.map(c=>card(c,c.ok?'ok':'dim',`onclick="play(${c.id},'${c.c}')"`)).join('')+'</div>';
     if(s.turn===s.you) h+=s.drawn?`<button onclick="api({type:'pass'})">مرّر</button>`:`<button onclick="api({type:'draw'})">اسحب ورقة</button>`;
     if(mine.count<=2) h+=`<button class="uno ${s.turn===s.you?'hot':''}" onclick="api({type:'last'})">آخر ورقة!</button>`;
   }
-  h+=`<div>${emoBar()}</div>`;
+  if(s.state!=='play') h+=emoBar();
   app.innerHTML=h;
   if(scroll!==null){const e=app.querySelector('.hand');if(e)e.scrollLeft=scroll;}
 }

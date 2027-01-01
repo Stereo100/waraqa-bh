@@ -24,7 +24,27 @@ function update(uid,fn){
   locks.set(uid,next); return next;
 }
 const fresh=()=>({name:'لاعب',avatar:'🦅',coins:100,gems:0,owned:['back_red','table_green'],back:'back_red',table:'table_green',wins:0,games:0,google:false,rp:0,xp:0,vip:0});
-const VIP={price:500,days:30};
+// real money through Tap Payments. Sales stay off until the key AND permanent storage are set.
+const TAP_KEY=process.env.TAP_SECRET_KEY||'', BASE=process.env.BASE_URL||process.env.RENDER_EXTERNAL_URL||'';
+const VIP={bhd:Number(process.env.VIP_BHD||1.5),days:30};
+const canPay=()=>!!(TAP_KEY&&DB_URL&&BASE);
+async function tap(path,body){
+  const r=await fetch('https://api.tap.company/v2/'+path,{method:body?'POST':'GET',headers:{authorization:'Bearer '+TAP_KEY,'content-type':'application/json'},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+  if(!r.ok) throw new Error('tap '+r.status+' '+(await r.text()).slice(0,300));
+  return r.json();
+}
+// never trust the browser or the webhook body: ask Tap what really happened, and grant each charge once
+async function settle(id){
+  if(!canPay()||!/^chg_[A-Za-z0-9_]+$/.test(id)) return false;
+  const c=await tap('charges/'+id);
+  const uid=c.metadata?.uid;
+  if(c.status!=='CAPTURED'||c.currency!=='BHD'||c.metadata?.item!=='vip30'||Number(c.amount)<VIP.bhd||!uid) return false;
+  await update(uid,p=>{
+    p.paid=p.paid||[]; if(p.paid.includes(id)) return;
+    p.paid.push(id); p.vip=Math.max(Date.now(),p.vip||0)+VIP.days*864e5;
+  });
+  return true;
+}
 const isVip=p=>(p.vip||0)>Date.now();
 const today=()=>new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
 const MISSIONS={play3:['games',3,50,0],win1:['wins',1,80,0],rank1:['ranked',1,60,1]}; // [counter, goal, coins, gems]
@@ -88,12 +108,18 @@ async function account(path,m){
     return [200,{session:sign(uid),profile:p}];
   }
   const uid=who(m.session); if(!uid) return [401,{error:'سجل الدخول من جديد'}];
+  if(path==='/vip'){
+    if(!canPay()) return [400,{error:'الدفع غير مفعّل بعد'}];
+    const phone=String(m.phone||'').replace(/\D/g,'');
+    if(!/^\d{8}$/.test(phone)) return [400,{error:'اكتب رقم هاتف من 8 أرقام'}];
+    const p=await load(uid); if(!p) return [401,{error:'سجل الدخول من جديد'}];
+    const c=await tap('charges',{amount:VIP.bhd,currency:'BHD',customer_initiated:true,threeDSecure:true,description:'VIP 30 days',
+      metadata:{uid,item:'vip30'},customer:{first_name:p.name,phone:{country_code:973,number:Number(phone)}},
+      source:{id:'src_all'},redirect:{url:BASE+'/paid'},post:{url:BASE+'/paid'}});
+    return c.transaction?.url?[200,{url:c.transaction.url}]:[500,{error:'خطأ بالخادم'}];
+  }
   const {p,out}=await update(uid,p=>{
     const d=daily(p);
-    if(path==='/vip'){
-      if(p.coins<VIP.price) return 'النقود ما تكفي';
-      p.coins-=VIP.price; p.vip=Math.max(Date.now(),p.vip||0)+VIP.days*864e5; return;
-    }
     if(path==='/gift'){
       if(d.claimed.includes('gift')) return 'استلمت هدية اليوم';
       d.claimed.push('gift'); p.coins+=50; return;
@@ -280,7 +306,21 @@ const server=http.createServer((req,res)=>{
     res.writeHead(r?206:200,{'content-type':'audio/mpeg','accept-ranges':'bytes','content-length':to-from+1,...(r&&{'content-range':`bytes ${from}-${to}/${size}`})});
     return fs.createReadStream(list[name],{start:from,end:to}).on('error',()=>res.destroy()).pipe(res);
   }
-  if(req.method==='GET'&&url.pathname==='/config') return json(res,200,{clientId:CLIENT_ID,saved:!!DB_URL});
+  // Tap sends the player back here (GET) and also notifies us here (POST)
+  if(url.pathname==='/paid'&&req.method==='GET'){
+    settle(url.searchParams.get('tap_id')||'').catch(e=>{console.error(e.message);return false;})
+      .then(ok=>{res.writeHead(302,{location:'/?paid='+(ok?1:0)});res.end();});
+    return;
+  }
+  if(url.pathname==='/paid'&&req.method==='POST'){
+    let body=''; req.on('data',d=>{body+=d; if(body.length>30000) req.destroy();});
+    req.on('end',async()=>{
+      try{await settle(String(JSON.parse(body).id||'')); json(res,200,{ok:true});}
+      catch(e){console.error(e.message); json(res,500,{error:'خطأ بالخادم'});}
+    });
+    return;
+  }
+  if(req.method==='GET'&&url.pathname==='/config') return json(res,200,{clientId:CLIENT_ID,saved:!!DB_URL,pay:canPay(),vipPrice:VIP.bhd});
   if(req.method==='POST'&&['/auth','/profile','/shop','/gift','/mission','/vip'].includes(url.pathname)){
     let body=''; req.on('data',d=>{body+=d; if(body.length>30000) req.destroy();});
     req.on('end',async()=>{

@@ -95,6 +95,9 @@ h1{position:relative;transform:perspective(500px) rotateX(18deg);font-size:52px;
 .row{display:flex;justify-content:space-between;padding:8px 4px;border-bottom:1px solid #ffffff18}
 nav button{font-size:12px;padding:10px 4px}
 @media(prefers-reduced-motion:reduce){.clock i{animation:drain linear forwards!important}}
+#emo{display:flex;flex-wrap:wrap;justify-content:center;margin:4px 0}
+#emo button{font-size:28px;padding:6px 9px;margin:3px;background:#ffffff18;box-shadow:none}
+.bubble{position:fixed;font-size:52px;z-index:22;pointer-events:none;filter:drop-shadow(0 6px 6px #000a)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><div id="app"></div>
 <script>
@@ -184,6 +187,18 @@ function effects(a,b){
   if(b.top.id!==a.top.id&&(b.top.v==='+2'||b.top.v==='+4'))banner(b.top.v);
   if(b.msg!==a.msg&&b.msg.endsWith('آخر ورقة!'))banner('BH!');
 }
+let emoOpen=false;
+function toggleEmo(){emoOpen=!emoOpen;render();}
+function sendEmo(e){emoOpen=false;render();api({type:'emoji',e});}
+const emoBar=()=>`<button onclick="toggleEmo()" aria-label="ايموجي">😀</button>`+(emoOpen?`<div id="emo">${['😂','😎','😡','😭','😱','🔥','👏','❤️'].map(e=>`<button onclick="sendEmo('${e}')">${e}</button>`).join('')}</div>`:'');
+function showEmoji(a,b){
+  if(!a||!b.emoji||b.emoji.n===a.emoji?.n)return;
+  const seat=app.querySelector(`[data-seat="${b.emoji.from}"]`),r=seat?.getBoundingClientRect();
+  const d=document.createElement('div');d.className='bubble';d.textContent=b.emoji.e;
+  d.style.left=(r?r.left+r.width/2-26:innerWidth/2-26)+'px';d.style.top=(r?r.top-10:innerHeight/3)+'px';
+  document.body.append(d);tone(900,.1,'triangle');tone(1300,.14,'triangle',.1,.08);
+  d.animate([{transform:'scale(0)',opacity:0},{transform:'scale(1.4) translateY(-10px)',opacity:1,offset:.2},{transform:'scale(1) translateY(-20px)',opacity:1,offset:.8},{transform:'translateY(-60px)',opacity:0}],{duration:2200}).onfinish=()=>d.remove();
+}
 function sounds(a,b){
   setTimeout(playSong);
   if(!a)return;
@@ -213,7 +228,7 @@ async function api(o){
 function leave(){if(es)es.close();me=s=pick=lastTop=null;try{sessionStorage.removeItem('bh');}catch{}render();refresh();}
 function connect(){
   es=new EventSource('/events?code='+me.code+'&token='+me.token);
-  es.onmessage=e=>{const prev=s;s=JSON.parse(e.data);s.got=Date.now();sounds(prev,s);render();effects(prev,s);if(s.state==='end'&&prev&&prev.state==='play')setTimeout(refresh,600);};
+  es.onmessage=e=>{const prev=s;s=JSON.parse(e.data);s.got=Date.now();sounds(prev,s);render();effects(prev,s);showEmoji(prev,s);if(s.state==='end'&&prev&&prev.state==='play')setTimeout(refresh,600);};
   es.onerror=()=>{if(es.readyState===2){leave();say('انتهت الغرفة');}};
 }
 async function post(path,o){
@@ -309,7 +324,7 @@ function render(){
   const n=s.players.length,rel=i=>(i-s.you+n)%n;
   let h=`<div class="top"><span>رمز الغرفة: <b>${s.code}</b></span><span>${soundBtn()}<button onclick="leave()">خروج</button></span></div><div id="err">${esc(error)}</div>`;
   const startBtn=t=>s.mode?'':s.you===0?`<button onclick="api({type:'start'})">${t}</button>`:'<p>بانتظار صاحب الغرفة</p>';
-  const list=()=>`<div class="list">${s.players.map(p=>`<div>${av(p.avatar)}<div>${esc(p.name)}</div></div>`).join('')}</div>`;
+  const list=()=>`<div class="list">${s.players.map((p,i)=>`<div data-seat="${i}">${av(p.avatar)}<div>${esc(p.name)}</div></div>`).join('')}</div>`;
   if(s.state==='lobby'&&s.mode) h+=`<h2>${s.mode==='rank'?'🏅 مباراة رانك':'🏆 غرفة بطولة'}</h2><p>نبحث عن لاعبين، تبدأ خلال ${Math.ceil(s.startsIn/1000)} ثواني</p>`+list();
   else if(s.state==='lobby') h+='<h2>أرسل الرمز لأصحابك</h2>'+list()+startBtn('ابدأ اللعب')+(s.you===0&&n<4?`<br><button onclick="api({type:'bot'})">أضف بوت 🤖</button>`:'');
   else if(s.state==='end') h+=`<div class="win">🏆 الفائز<br>${esc(s.winner)}</div>`+list()+startBtn('جولة جديدة');
@@ -335,6 +350,7 @@ function render(){
     if(s.turn===s.you) h+=s.drawn?`<button onclick="api({type:'pass'})">مرّر</button>`:`<button onclick="api({type:'draw'})">اسحب ورقة</button>`;
     if(mine.count<=2) h+=`<button class="uno ${s.turn===s.you?'hot':''}" onclick="api({type:'last'})">آخر ورقة!</button>`;
   }
+  h+=`<div>${emoBar()}</div>`;
   app.innerHTML=h;
   if(scroll!==null){const e=app.querySelector('.hand');if(e)e.scrollLeft=scroll;}
 }

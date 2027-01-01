@@ -113,8 +113,14 @@ function start(room){
 const playable=(room,card)=>card.c==='w'||card.c===room.color||card.v===room.pile[room.pile.length-1].v;
 const step=(room,n)=>{const len=room.players.length; room.turn=((room.turn+room.dir*n)%len+len)%len; room.drawn=null; room.seq++;};
 
+const EMOJI=['😂','😎','😡','😭','😱','🔥','👏','❤️'];
 function act(room,idx,m){
   const p=room.players[idx];
+  if(m.type==='emoji'){
+    if(!EMOJI.includes(m.e)) return 'غير موجود';
+    if(Date.now()-(p.sent||0)<1500) return 'انتظر شوي';
+    p.sent=Date.now(); room.emoji={from:idx,e:m.e,n:(room.emoji?.n||0)+1}; return;
+  }
   if(room.mode&&(m.type==='bot'||(m.type==='start'&&room.state==='lobby'))) return 'المباراة تبدأ تلقائياً';
   if(m.type==='start'){
     if(idx!==0) return 'صاحب الغرفة فقط يبدأ';
@@ -162,7 +168,7 @@ const view=(room,p)=>({code:room.code,state:room.state,you:room.players.indexOf(
   hand:p.hand.map(c=>({...c,ok:room.state==='play'&&room.players[room.turn]===p&&playable(room,c)&&(room.drawn===null||room.drawn===c.id)})),
   drawn:room.players[room.turn]===p&&room.drawn!==null,
   mode:room.mode||null, startsIn:room.startAt?Math.max(0,room.startAt-Date.now()):0, timeLeft:room.clock?Math.max(0,room.deadline-Date.now()):0, turnMs:TURN_MS,
-  last:room.last??null,won:room.state==='end'&&room.winner===p.name,players:room.players.map(q=>({avatar:q.avatar,name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
+  last:room.last??null,emoji:room.emoji||null,won:room.state==='end'&&room.winner===p.name,players:room.players.map(q=>({avatar:q.avatar,name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
 function botTurn(room){
   room.timer=null;
   const idx=room.turn, p=room.players[idx];

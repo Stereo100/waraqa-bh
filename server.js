@@ -23,7 +23,9 @@ function update(uid,fn){
   });
   locks.set(uid,next); return next;
 }
-const fresh=()=>({name:'لاعب',avatar:'🦅',coins:100,gems:0,owned:['back_red','table_green'],back:'back_red',table:'table_green',wins:0,games:0,google:false,rp:0,xp:0});
+const fresh=()=>({name:'لاعب',avatar:'🦅',coins:100,gems:0,owned:['back_red','table_green'],back:'back_red',table:'table_green',wins:0,games:0,google:false,rp:0,xp:0,vip:0});
+const VIP={price:500,days:30};
+const isVip=p=>(p.vip||0)>Date.now();
 const today=()=>new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
 const MISSIONS={play3:['games',3,50,0],win1:['wins',1,80,0],rank1:['ranked',1,60,1]}; // [counter, goal, coins, gems]
 const daily=p=>{if(p.day?.d!==today()) p.day={d:today(),games:0,wins:0,ranked:0,claimed:[]}; return p.day;};
@@ -64,7 +66,7 @@ function reward(room,winner){
     const rp=room.mode==='rank'?(won?(many?25:12):-8):0;
     const gems=room.mode==='cup'&&won?1:0;
     if(room.mode==='cup') addCup(p.uid,p.name,won?(many?10:5):1);
-    update(p.uid,q=>{q.coins+=coins;q.gems+=gems;q.rp=Math.max(0,(q.rp||0)+rp);q.games++;if(won)q.wins++;
+    update(p.uid,q=>{q.coins+=isVip(q)?Math.round(coins*1.5):coins;q.gems+=gems;q.rp=Math.max(0,(q.rp||0)+rp);q.games++;if(won)q.wins++;
       q.xp=(q.xp||0)+(won?30:10); const d=daily(q); d.games++; if(won)d.wins++; if(room.mode==='rank')d.ranked++;})
       .then(({p:q})=>{if(room.mode==='rank')setRank(p.uid,q.name,q.rp);}).catch(e=>console.error(e.message));
   }
@@ -88,6 +90,10 @@ async function account(path,m){
   const uid=who(m.session); if(!uid) return [401,{error:'سجل الدخول من جديد'}];
   const {p,out}=await update(uid,p=>{
     const d=daily(p);
+    if(path==='/vip'){
+      if(p.coins<VIP.price) return 'النقود ما تكفي';
+      p.coins-=VIP.price; p.vip=Math.max(Date.now(),p.vip||0)+VIP.days*864e5; return;
+    }
     if(path==='/gift'){
       if(d.claimed.includes('gift')) return 'استلمت هدية اليوم';
       d.claimed.push('gift'); p.coins+=50; return;
@@ -192,7 +198,7 @@ const view=(room,p)=>({code:room.code,state:room.state,you:room.players.indexOf(
   hand:p.hand.map(c=>({...c,ok:room.state==='play'&&room.players[room.turn]===p&&playable(room,c)&&(room.drawn===null||room.drawn===c.id)})),
   drawn:room.players[room.turn]===p&&room.drawn!==null,
   mode:room.mode||null, startsIn:room.startAt?Math.max(0,room.startAt-Date.now()):0, timeLeft:room.clock?Math.max(0,room.deadline-Date.now()):0, turnMs:TURN_MS,
-  last:room.last??null,emoji:room.emoji||null,won:room.state==='end'&&room.winner===p.name,players:room.players.map(q=>({avatar:q.avatar,name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
+  last:room.last??null,emoji:room.emoji||null,won:room.state==='end'&&room.winner===p.name,players:room.players.map(q=>({vip:!!q.vip,avatar:q.avatar,name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
 function botTurn(room){
   room.timer=null;
   const idx=room.turn, p=room.players[idx];
@@ -275,7 +281,7 @@ const server=http.createServer((req,res)=>{
     return fs.createReadStream(list[name],{start:from,end:to}).on('error',()=>res.destroy()).pipe(res);
   }
   if(req.method==='GET'&&url.pathname==='/config') return json(res,200,{clientId:CLIENT_ID,saved:!!DB_URL});
-  if(req.method==='POST'&&['/auth','/profile','/shop','/gift','/mission'].includes(url.pathname)){
+  if(req.method==='POST'&&['/auth','/profile','/shop','/gift','/mission','/vip'].includes(url.pathname)){
     let body=''; req.on('data',d=>{body+=d; if(body.length>30000) req.destroy();});
     req.on('end',async()=>{
       try{const [code,out]=await account(url.pathname,JSON.parse(body)||{}); json(res,code,out);}
@@ -309,7 +315,7 @@ const server=http.createServer((req,res)=>{
           if(room.state!=='lobby') return json(res,400,{error:'اللعبة بدأت'});
           if(room.players.length>=4) return json(res,400,{error:'الغرفة ممتلئة'});
         }
-        const p={name,uid,avatar:prof.avatar,token:crypto.randomUUID(),hand:[],res:null};
+        const p={name,uid,avatar:prof.avatar,vip:isVip(prof),token:crypto.randomUUID(),hand:[],res:null};
         room.players.push(p); push(room);
         return json(res,200,{code:room.code,token:p.token});
       }

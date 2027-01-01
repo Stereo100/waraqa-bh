@@ -23,7 +23,18 @@ function update(uid,fn){
   });
   locks.set(uid,next); return next;
 }
-const fresh=()=>({name:'لاعب',avatar:'🦅',coins:100,gems:0,owned:['back_red','table_green'],back:'back_red',table:'table_green',wins:0,games:0,google:false});
+const fresh=()=>({name:'لاعب',avatar:'🦅',coins:100,gems:0,owned:['back_red','table_green'],back:'back_red',table:'table_green',wins:0,games:0,google:false,rp:0});
+const TURN_MS=Number(process.env.TURN_MS||20000), MATCH_MS=Number(process.env.MATCH_MS||8000);
+const week=()=>{const d=new Date(Date.now()+3*3600e3);d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+1)%7);return d.toISOString().slice(0,10);}; // weeks start Saturday, Bahrain time
+let boardLock=Promise.resolve();
+const boardMem=new Map();
+async function board(){const k='bh:cup:'+week(); if(!DB_URL) return boardMem.get(k)||{}; const v=await redis(['GET',k]); return v?JSON.parse(v):{};}
+function addCup(uid,name,pts){
+  boardLock=boardLock.then(async()=>{
+    const b=await board(); b[uid]={name,pts:(b[uid]?.pts||0)+pts};
+    const k='bh:cup:'+week(); if(DB_URL) await redis(['SET',k,JSON.stringify(b),'EX',1209600]); else boardMem.set(k,b);
+  }).catch(e=>console.error(e.message));
+}
 const sign=uid=>uid+'.'+crypto.createHmac('sha256',SECRET).update(uid).digest('base64url');
 const who=t=>{t=String(t||'');const uid=t.slice(0,t.lastIndexOf('.'));const a=Buffer.from(t),b=Buffer.from(sign(uid));return uid&&a.length===b.length&&crypto.timingSafeEqual(a,b)?uid:null;};
 async function googleUser(credential){
@@ -37,8 +48,12 @@ const GPIC=/^https:\/\/lh\d\.googleusercontent\.com\/[\w\-\/=.]+$/;
 function reward(room,winner){
   const humans=room.players.filter(p=>!p.bot);
   for(const p of humans){
-    const won=room.players[winner]===p, coins=humans.length>1?(won?60:15):(won?25:5);
-    update(p.uid,q=>{q.coins+=coins;q.games++;if(won)q.wins++;}).catch(e=>console.error(e.message));
+    const won=room.players[winner]===p, many=humans.length>1;
+    const coins=many?(won?60:15):(won?25:5);
+    const rp=room.mode==='rank'?(won?(many?25:12):-8):0;
+    const gems=room.mode==='cup'&&won?1:0;
+    if(room.mode==='cup') addCup(p.uid,p.name,won?(many?10:5):1);
+    update(p.uid,q=>{q.coins+=coins;q.gems+=gems;q.rp=Math.max(0,(q.rp||0)+rp);q.games++;if(won)q.wins++;}).catch(e=>console.error(e.message));
   }
 }
 async function account(path,m){
@@ -93,13 +108,14 @@ function start(room){
   let i=room.deck.findIndex(c=>/^\d$/.test(c.v));
   room.pile.push(room.deck.splice(i,1)[0]);
   room.color=room.pile[0].c; room.turn=rand(room.players.length); room.dir=1;
-  room.state='play'; room.last=null; room.winner=null; room.drawn=null; room.msg='بدأت اللعبة';
+  room.state='play'; room.seq=(room.seq||0)+1; room.last=null; room.winner=null; room.drawn=null; room.msg='بدأت اللعبة';
 }
 const playable=(room,card)=>card.c==='w'||card.c===room.color||card.v===room.pile[room.pile.length-1].v;
-const step=(room,n)=>{const len=room.players.length; room.turn=((room.turn+room.dir*n)%len+len)%len; room.drawn=null;};
+const step=(room,n)=>{const len=room.players.length; room.turn=((room.turn+room.dir*n)%len+len)%len; room.drawn=null; room.seq++;};
 
 function act(room,idx,m){
   const p=room.players[idx];
+  if(room.mode&&(m.type==='bot'||(m.type==='start'&&room.state==='lobby'))) return 'المباراة تبدأ تلقائياً';
   if(m.type==='start'){
     if(idx!==0) return 'صاحب الغرفة فقط يبدأ';
     if(room.state==='play') return 'اللعبة شغالة';
@@ -145,6 +161,7 @@ const view=(room,p)=>({code:room.code,state:room.state,you:room.players.indexOf(
   color:room.color,top:room.pile[room.pile.length-1]||null,winner:room.winner,msg:room.msg,
   hand:p.hand.map(c=>({...c,ok:room.state==='play'&&room.players[room.turn]===p&&playable(room,c)&&(room.drawn===null||room.drawn===c.id)})),
   drawn:room.players[room.turn]===p&&room.drawn!==null,
+  mode:room.mode||null, startsIn:room.startAt?Math.max(0,room.startAt-Date.now()):0, timeLeft:room.clock?Math.max(0,room.deadline-Date.now()):0, turnMs:TURN_MS,
   last:room.last??null,won:room.state==='end'&&room.winner===p.name,players:room.players.map(q=>({avatar:q.avatar,name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
 function botTurn(room){
   room.timer=null;
@@ -159,7 +176,26 @@ function botTurn(room){
   } else act(room,idx,{type:room.drawn===null?'draw':'pass'});
   push(room);
 }
+function timeUp(room){
+  room.clock=null;
+  if(room.state!=='play') return;
+  const p=room.players[room.turn];
+  draw(room,p,2); p.said=false; room.msg=p.name+' خلص وقته وسحب 2'; step(room,1); push(room);
+}
+function watchTurn(room){
+  const live=room.state==='play'&&room.players.some(p=>p.res);
+  if(!live||room.players[room.turn].bot){clearTimeout(room.clock);room.clock=null;room.timed=null;return;}
+  if(room.clock&&room.timed===room.seq) return;
+  clearTimeout(room.clock); room.timed=room.seq; room.deadline=Date.now()+TURN_MS; room.clock=setTimeout(timeUp,TURN_MS,room);
+}
+function matchStart(room){
+  if(room.state!=='lobby') return;
+  if(!room.players.some(p=>p.res)){rooms.delete(room.code);return;}
+  while(room.players.length<4) room.players.push({name:'بوت '+room.players.length,avatar:'🤖',token:crypto.randomUUID(),hand:[],res:null,bot:true});
+  start(room); push(room);
+}
 function push(room){
+  watchTurn(room);
   // the room stays alive only while a person is connected
   if(room.players.some(p=>p.res)) room.used=Date.now();
   for(const p of room.players) if(p.res) p.res.write(`data: ${JSON.stringify(view(room,p))}\n\n`);
@@ -167,6 +203,13 @@ function push(room){
     room.timer=setTimeout(botTurn,Number(process.env.BOT_MS||1200),room);
 }
 
+function songs(){
+  const out={};
+  for(const dir of [__dirname,path.join(__dirname,'music')]){
+    try{for(const n of fs.readdirSync(dir)) if(/\.mp3$/i.test(n)) out[n]=path.join(dir,n);}catch{}
+  }
+  return out;
+}
 const json=(res,code,o)=>{res.writeHead(code,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify(o));};
 const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://x');
@@ -182,6 +225,21 @@ const server=http.createServer((req,res)=>{
     req.on('close',()=>{clearInterval(beat); if(p.res===res){p.res=null;push(room);}});
     return;
   }
+  if(req.method==='GET'&&url.pathname==='/cup'){
+    board().then(b=>json(res,200,{week:week(),top:Object.values(b).sort((x,y)=>y.pts-x.pts).slice(0,10)}),()=>json(res,500,{error:'خطأ بالخادم'}));
+    return;
+  }
+  // any .mp3 uploaded next to the game (or in /music) becomes part of the playlist
+  if(req.method==='GET'&&url.pathname==='/songs') return json(res,200,Object.keys(songs()));
+  if(req.method==='GET'&&url.pathname.startsWith('/song/')){
+    let name; try{name=decodeURIComponent(url.pathname.slice(6));}catch{return json(res,404,{error:'غير موجود'});}
+    const list=songs(); if(!Object.hasOwn(list,name)) return json(res,404,{error:'غير موجود'});
+    const size=fs.statSync(list[name]).size, r=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');
+    const from=r?Number(r[1]):0, to=r&&r[2]?Math.min(Number(r[2]),size-1):size-1;
+    if(from>to){res.writeHead(416,{'content-range':'bytes */'+size});return res.end();}
+    res.writeHead(r?206:200,{'content-type':'audio/mpeg','accept-ranges':'bytes','content-length':to-from+1,...(r&&{'content-range':`bytes ${from}-${to}/${size}`})});
+    return fs.createReadStream(list[name],{start:from,end:to}).on('error',()=>res.destroy()).pipe(res);
+  }
   if(req.method==='GET'&&url.pathname==='/config') return json(res,200,{clientId:CLIENT_ID,saved:!!DB_URL});
   if(req.method==='POST'&&['/auth','/profile','/shop'].includes(url.pathname)){
     let body=''; req.on('data',d=>{body+=d; if(body.length>30000) req.destroy();});
@@ -195,18 +253,23 @@ const server=http.createServer((req,res)=>{
     let body=''; req.on('data',d=>{body+=d; if(body.length>30000) req.destroy();});
     req.on('end',async()=>{
       let m; try{m=JSON.parse(body)||{};}catch{return json(res,400,{error:'طلب خاطئ'});}
-      if(m.type==='create'||m.type==='join'){
+      if(['create','join','match'].includes(m.type)){
         const uid=who(m.session); let prof=null;
         try{prof=uid&&await load(uid);}catch(e){console.error(e.message);}
         if(!prof) return json(res,401,{error:'سجل الدخول من جديد'});
         const name=prof.name;
         let room;
-        if(m.type==='create'){
+        const mode=m.type==='match'&&['rank','cup'].includes(m.mode)?m.mode:null;
+        if(m.type==='match'&&!mode) return json(res,400,{error:'نوع غير معروف'});
+        if(mode) room=[...rooms.values()].find(r=>r.mode===mode&&r.state==='lobby'&&r.players.length<4&&!r.players.some(q=>q.uid===uid));
+        if(m.type==='create'||(mode&&!room)){
           if(rooms.size>=500) return json(res,503,{error:'الخادم مزدحم'});
           let code; do{code=String(1000+rand(9000));}while(rooms.has(code));
           room={code,players:[],pile:[],state:'lobby',turn:0,dir:1,msg:'',used:Date.now()}; rooms.set(code,room);
-        } else {
+          if(mode){room.mode=mode;room.startAt=Date.now()+MATCH_MS;setTimeout(matchStart,MATCH_MS,room);}
+        } else if(m.type==='join'){
           room=rooms.get(String(m.code));
+          if(room?.mode) return json(res,400,{error:'هذي مباراة تلقائية'});
           if(!room) return json(res,404,{error:'الرمز غير صحيح'});
           if(room.state!=='lobby') return json(res,400,{error:'اللعبة بدأت'});
           if(room.players.length>=4) return json(res,400,{error:'الغرفة ممتلئة'});

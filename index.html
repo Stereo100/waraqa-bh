@@ -76,6 +76,25 @@ nav button.sel{background:#ffffff1c;color:#ffd978}
 @keyframes pulse{to{transform:scale(1.14)}}
 .fx{position:fixed;width:44px;height:66px;border-radius:8px;border:3px solid #fff;z-index:20;pointer-events:none;box-shadow:0 8px 14px #000a}
 .banner{position:fixed;left:0;right:0;top:32%;font-size:84px;font-weight:900;color:#ffd978;text-shadow:0 6px 0 #9a1030,0 10px 24px #000;z-index:21;pointer-events:none}
+h1{position:relative;transform:perspective(500px) rotateX(18deg);font-size:52px;text-shadow:0 1px 0 #e0a93a,0 2px 0 #c48a22,0 3px 0 #a8741a,0 4px 0 #8c5f15,0 5px 0 #7a5210,0 6px 0 #5f3f0b,0 14px 20px #000}
+.hero{height:170px;position:relative;perspective:700px;direction:ltr}
+.hero .card{position:absolute;left:50%;top:30px;margin-left:-33px;animation:float 3.2s ease-in-out infinite alternate;pointer-events:none}
+@keyframes float{from{transform:translate3d(var(--x),8px,0) rotateY(var(--a)) rotateZ(var(--z))}to{transform:translate3d(var(--x),-10px,40px) rotateY(calc(var(--a) * -1)) rotateZ(var(--z))}}
+.menu{perspective:800px}
+.tile{transform:rotateX(14deg);transform-style:preserve-3d;box-shadow:0 10px 0 #0008,0 18px 24px #000a;border-top:2px solid #fff6;position:relative;overflow:hidden}
+.tile:active{transform:rotateX(0) translateY(8px);box-shadow:0 2px 0 #0008}
+.tile b{filter:drop-shadow(0 5px 3px #0008)}
+.tile::after{content:'';position:absolute;top:0;bottom:0;width:60px;left:-90px;background:#ffffff33;transform:skewX(-20deg);animation:shine 4s infinite}
+@keyframes shine{40%,100%{left:120%}}
+.t4{background:linear-gradient(120deg,#b45cff,#5b1aa8)}.t5{background:linear-gradient(120deg,#ffb627,#c2560a)}
+.edit{position:relative;cursor:pointer}.edit::after{content:'📷';position:absolute;bottom:-6px;left:-6px;font-size:16px}
+.clock{height:10px;margin:6px 20px;border-radius:9px;background:#0008;overflow:hidden;direction:ltr}
+.clock i{display:block;height:100%;background:linear-gradient(90deg,#ff3b4e,#ffd23f,#3fd07a);animation:drain linear forwards}
+@keyframes drain{to{width:0}}
+.secs{font-size:22px;font-weight:900}
+.row{display:flex;justify-content:space-between;padding:8px 4px;border-bottom:1px solid #ffffff18}
+nav button{font-size:12px;padding:10px 4px}
+@media(prefers-reduced-motion:reduce){.clock i{animation:drain linear forwards!important}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><div id="app"></div>
 <script>
@@ -108,11 +127,22 @@ const TRACKS=[
 ];
 let track=0,timer=null;
 try{track=Number(localStorage.getItem('bhtrack'))%TRACKS.length||0;}catch{}
+let songs=[],songNo=0,beats=0;
+const player=new Audio();player.volume=.5;
+player.onended=()=>{songNo=(songNo+1)%songs.length;playSong(true);};
+function playSong(fresh){
+  if(!songs.length)return;
+  if(muted||document.hidden||(s&&s.state==='play')){player.pause();return;}
+  if(fresh||!player.src)player.src='/song/'+encodeURIComponent(songs[songNo]);
+  player.play().catch(()=>{});
+}
+function nextSong(){songNo=(songNo+1)%songs.length;playSong(true);render();}
 function startMusic(){
   clearInterval(timer);noteNo=0;
   const t=TRACKS[track];
   timer=setInterval(()=>{
-    if(!ac||muted||document.hidden||(s&&s.state==='play'))return;
+    if(songs.length||!ac||muted||document.hidden||(s&&s.state==='play'))return;
+    if(++beats>120){beats=0;track=(track+1)%TRACKS.length;startMusic();return;}
     const f=t.n[noteNo%t.n.length],vol=t.type==='square'?.018:.05;
     if(f)tone(f,t.ms/1000*1.6,t.type,vol);
     if(noteNo%6===0&&f)tone(f/2,t.ms/1000*5,'triangle',.05);
@@ -122,10 +152,10 @@ function startMusic(){
 function setTrack(i){track=i;try{localStorage.setItem('bhtrack',i);}catch{}startMusic();render();}
 startMusic();
 // phones only allow sound after a tap
-addEventListener('pointerdown',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch{}},true);
+addEventListener('pointerdown',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch{}playSong();},true);
 addEventListener('click',e=>{if(e.target.closest('button'))SFX.click();},true);
-document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume();});
-function toggleSound(b){muted=!muted;try{localStorage.setItem('bhmute',muted?'1':'0');}catch{}b.textContent=muted?'🔇':'🔊';}
+document.addEventListener('visibilitychange',()=>{playSong();if(ac)document.hidden?ac.suspend():ac.resume();});
+function toggleSound(b){muted=!muted;try{localStorage.setItem('bhmute',muted?'1':'0');}catch{}b.textContent=muted?'🔇':'🔊';playSong();}
 const soundBtn=()=>`<button onclick="toggleSound(this)" aria-label="الصوت">${muted?'🔇':'🔊'}</button>`;
 function fly(target,k,delay){
   const deck=app.querySelector('.deck');
@@ -155,6 +185,7 @@ function effects(a,b){
   if(b.msg!==a.msg&&b.msg.endsWith('آخر ورقة!'))banner('BH!');
 }
 function sounds(a,b){
+  setTimeout(playSong);
   if(!a)return;
   if(b.state==='play'&&a.state!=='play')SFX.start();
   else if(b.state==='end'&&a.state==='play')(b.won?SFX.win:SFX.lose)();
@@ -167,7 +198,8 @@ function sounds(a,b){
 }
 const L={skip:'⊘',rev:'⇄',wild:'★'},N={r:'أحمر',y:'أصفر',g:'أخضر',b:'أزرق'},HEX={r:'#d62839',y:'#e0a100',g:'#2a9d4b',b:'#1d6fd8'};
 const FACES=['🦅','🐪','🐬','🦊','🐯','🐼'];
-let me=null,s=null,es=null,pick=null,lastTop=null,error='',prof=null,session='',tab='play',config={};
+let me=null,s=null,es=null,pick=null,lastTop=null,error='',prof=null,session='',tab='play',config={},endAt=0;
+setInterval(()=>{const e=document.getElementById('secs');if(!e||!endAt)return;const n=Math.max(0,Math.ceil((endAt-Date.now())/1000));if(e.textContent!=n){e.textContent=n;if(n<=5&&n>0&&s&&s.turn===s.you)SFX.click();}},250);
 try{me=JSON.parse(sessionStorage.getItem('bh'));session=localStorage.getItem('bhsession')||'';}catch{}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const av=a=>`<div class="av">${/^(data:|https:)/.test(a)?`<img src="${esc(a)}" alt="" referrerpolicy="no-referrer">`:a}</div>`;
@@ -181,7 +213,7 @@ async function api(o){
 function leave(){if(es)es.close();me=s=pick=lastTop=null;try{sessionStorage.removeItem('bh');}catch{}render();refresh();}
 function connect(){
   es=new EventSource('/events?code='+me.code+'&token='+me.token);
-  es.onmessage=e=>{const prev=s;s=JSON.parse(e.data);sounds(prev,s);render();effects(prev,s);if(s.state==='end'&&prev&&prev.state==='play')setTimeout(refresh,600);};
+  es.onmessage=e=>{const prev=s;s=JSON.parse(e.data);s.got=Date.now();sounds(prev,s);render();effects(prev,s);if(s.state==='end'&&prev&&prev.state==='play')setTimeout(refresh,600);};
   es.onerror=()=>{if(es.readyState===2){leave();say('انتهت الغرفة');}};
 }
 async function post(path,o){
@@ -210,7 +242,7 @@ async function quick(){
   for(let i=0;i<3;i++)await api({type:'bot'});
   await api({type:'start'});
 }
-function go(t){tab=t;say('');render();}
+function go(t){tab=t;say('');if(t==='cup')loadCup();render();}
 function photo(input){
   const f=input.files[0];if(!f)return;
   const img=new Image(),url=URL.createObjectURL(f);
@@ -220,6 +252,11 @@ function photo(input){
   img.onerror=()=>say('الصورة غير مدعومة');
   img.src=url;
 }
+const RANKS=[[0,'🥉 برونزي'],[100,'🥈 فضي'],[250,'🥇 ذهبي'],[500,'💠 بلاتيني'],[900,'💎 ماسي']];
+const rankOf=p=>{const rp=p.rp||0,i=RANKS.findLastIndex(r=>rp>=r[0]);return {name:RANKS[i][1],rp,next:RANKS[i+1]};};
+let cup=null;
+async function loadCup(){try{cup=await(await fetch('/cup')).json();if(!s&&tab==='cup')render();}catch{}}
+async function match(mode){const j=await api({type:'match',mode,session});if(j){me=j;try{sessionStorage.setItem('bh',JSON.stringify(j));}catch{}connect();}}
 const ITEMS={back:[['back_red','أحمر BH',0],['back_ocean','البحر',150],['back_gold','الذهبي',200],['back_night','الليل',300],['back_pearl','اللؤلؤ',500]],
   table:[['table_green','خضراء',0],['table_blue','زرقاء',200],['table_red','حمراء',250],['table_black','سوداء',400]]};
 const shopItem=(kind,[id,name,price])=>`<div class="item ${id}"><div class="sw ${kind==='back'?'deck':'tb'}"></div><b>${name}</b><br>${
@@ -227,11 +264,16 @@ const shopItem=(kind,[id,name,price])=>`<div class="item ${id}"><div class="sw $
 function home(){
   if(!prof){app.innerHTML=`<h1>ورقة BH</h1><div id="err">${esc(error)}</div><p>جاري التحميل…</p><button onclick="refresh()">إعادة المحاولة</button>`;return;}
   const codeNow=document.getElementById('code')?.value||'';
-  let h=`<div class="bar">${av(prof.avatar)}<div class="who"><b>${esc(prof.name)}</b><small>فوز ${prof.wins} من ${prof.games}</small></div><span class="chip">🪙 ${prof.coins}</span><span class="chip">💎 ${prof.gems}</span>${soundBtn()}</div><div id="err">${esc(error)}</div>`;
-  if(tab==='play')h+=`<h1>ورقة BH</h1>
+  const rank=rankOf(prof);
+  let h=`<div class="bar"><label class="edit" aria-label="غيّر صورتك">${av(prof.avatar)}<input type="file" accept="image/*" hidden onchange="photo(this)"></label><div class="who"><b>${esc(prof.name)}</b><small>${rank.name}</small></div><span class="chip">🪙 ${prof.coins}</span><span class="chip">💎 ${prof.gems}</span>${soundBtn()}</div><div id="err">${esc(error)}</div>`;
+  if(tab==='play')h+=`<div class="hero">${[['r','7',-96,35,-18],['y','⇄',-48,-30,-8],['w','★',0,25,0],['b','+2',48,-35,8],['g','⊘',96,30,18]].map(([c,v,x,a,z],i)=>`<div class="card ${c}" style="--x:${x}px;--a:${a}deg;--z:${z}deg;animation-delay:-${i*.6}s">${v}</div>`).join('')}</div><h1>ورقة BH</h1><div class="menu">
+    <button class="tile t4" onclick="match('rank')"><b>🏅</b><span>لعب رانك<small>${rank.name} · ${rank.rp} نقطة${rank.next?' · التالي عند '+rank.next[0]:''}</small></span></button>
+    <button class="tile t5" onclick="go('cup')"><b>🏆</b><span>البطولة الأسبوعية<small>نافس على الصدارة</small></span></button>
     <button class="tile t1" onclick="quick()"><b>🤖</b><span>لعب سريع<small>ضد 3 بوتات</small></span></button>
     <button class="tile t2" onclick="enter('create')"><b>👥</b><span>إنشاء غرفة<small>العب مع أصحابك</small></span></button>
-    <div class="panel"><input id="code" placeholder="رمز الغرفة" inputmode="numeric" value="${esc(codeNow)}"><button onclick="enter('join')">دخول</button></div>`;
+    <div class="panel"><input id="code" placeholder="رمز الغرفة" inputmode="numeric" value="${esc(codeNow)}"><button onclick="enter('join')">دخول</button></div></div>`;
+  else if(tab==='cup')h+=`<h1>🏆 البطولة</h1><div class="panel">تتجدد كل سبت. الفوز يعطيك نقاط بطولة وجوهرة 💎</div><button class="tile t5" onclick="match('cup')"><b>⚔️</b><span>ادخل غرفة بطولة<small>تبدأ خلال ثواني</small></span></button>
+    <div class="panel"><h3>المتصدرون هذا الأسبوع</h3>${!cup?'جاري التحميل…':cup.top.length?cup.top.map((p,i)=>`<div class="row"><span>${['🥇','🥈','🥉'][i]||i+1} ${esc(p.name)}</span><b>${Number(p.pts)}</b></div>`).join(''):'ما فيه نتائج بعد، كن الأول'}</div>`;
   else if(tab==='shop')h+=`<h2>ظهر البطاقات</h2><div class="grid">${ITEMS.back.map(x=>shopItem('back',x)).join('')}</div>
     <h2>الطاولات</h2><div class="grid">${ITEMS.table.map(x=>shopItem('table',x)).join('')}</div>
     <div class="panel">💎 <b>الجواهر</b><br>قريباً</div><div class="panel">تجمع النقود من اللعب، والفوز يعطيك أكثر.</div>`;
@@ -240,8 +282,8 @@ function home(){
       <input id="pname" maxlength="14" value="${esc(prof.name)}"><button onclick="setProfile({name:document.getElementById('pname').value})">حفظ الاسم</button>
       <div class="faces">${FACES.map(x=>`<button class="${x===prof.avatar?'sel':''}" onclick="setProfile({avatar:'${x}'})">${x}</button>`).join('')}</div>
       <label>صورتك: <input type="file" accept="image/*" onchange="photo(this)"></label></div>
-    <div class="panel"><h3>موسيقى القائمة</h3>${TRACKS.map((t,i)=>`<button class="${i===track?'uno':''}" style="display:inline-block;font-size:16px;padding:10px 16px" onclick="setTrack(${i})">🎵 ${t.name}</button>`).join('')}</div>`;
-  h+=`<nav>${[['play','🎮 العب'],['shop','🛒 المتجر'],['set','⚙️ الإعدادات']].map(([k,t])=>`<button class="${tab===k?'sel':''}" onclick="go('${k}')">${t}</button>`).join('')}</nav>`;
+    <div class="panel"><h3>موسيقى القائمة</h3>${songs.length?`<p>🎶 ${esc(songs[songNo].replace(/\.mp3$/i,''))}</p><button onclick="nextSong()">الأغنية التالية ⏭</button>`:TRACKS.map((t,i)=>`<button class="${i===track?'uno':''}" style="display:inline-block;font-size:16px;padding:10px 16px" onclick="setTrack(${i})">🎵 ${t.name}</button>`).join('')}</div>`;
+  h+=`<nav>${[['play','🎮 العب'],['cup','🏆 البطولة'],['shop','🛒 المتجر'],['set','⚙️ الإعدادات']].map(([k,t])=>`<button class="${tab===k?'sel':''}" onclick="go('${k}')">${t}</button>`).join('')}</nav>`;
   app.innerHTML=h;
   const g=document.getElementById('gbtn');
   if(g&&window.google){google.accounts.id.initialize({client_id:config.clientId,callback:r=>login(r.credential)});google.accounts.id.renderButton(g,{theme:'filled_blue',size:'large',shape:'pill'});}
@@ -249,6 +291,7 @@ function home(){
 async function boot(){
   try{config=await(await fetch('/config')).json();}catch{}
   if(config.clientId){const t=document.createElement('script');t.src='https://accounts.google.com/gsi/client';t.onload=()=>{if(!s)render();};document.head.append(t);}
+  try{songs=await(await fetch('/songs')).json();}catch{}
   await login();
   if(me)connect();
 }
@@ -265,9 +308,10 @@ function render(){
   const old=app.querySelector('.hand'),scroll=old?old.scrollLeft:null;
   const n=s.players.length,rel=i=>(i-s.you+n)%n;
   let h=`<div class="top"><span>رمز الغرفة: <b>${s.code}</b></span><span>${soundBtn()}<button onclick="leave()">خروج</button></span></div><div id="err">${esc(error)}</div>`;
-  const startBtn=t=>s.you===0?`<button onclick="api({type:'start'})">${t}</button>`:'<p>بانتظار صاحب الغرفة</p>';
+  const startBtn=t=>s.mode?'':s.you===0?`<button onclick="api({type:'start'})">${t}</button>`:'<p>بانتظار صاحب الغرفة</p>';
   const list=()=>`<div class="list">${s.players.map(p=>`<div>${av(p.avatar)}<div>${esc(p.name)}</div></div>`).join('')}</div>`;
-  if(s.state==='lobby') h+='<h2>أرسل الرمز لأصحابك</h2>'+list()+startBtn('ابدأ اللعب')+(s.you===0&&n<4?`<br><button onclick="api({type:'bot'})">أضف بوت 🤖</button>`:'');
+  if(s.state==='lobby'&&s.mode) h+=`<h2>${s.mode==='rank'?'🏅 مباراة رانك':'🏆 غرفة بطولة'}</h2><p>نبحث عن لاعبين، تبدأ خلال ${Math.ceil(s.startsIn/1000)} ثواني</p>`+list();
+  else if(s.state==='lobby') h+='<h2>أرسل الرمز لأصحابك</h2>'+list()+startBtn('ابدأ اللعب')+(s.you===0&&n<4?`<br><button onclick="api({type:'bot'})">أضف بوت 🤖</button>`:'');
   else if(s.state==='end') h+=`<div class="win">🏆 الفائز<br>${esc(s.winner)}</div>`+list()+startBtn('جولة جديدة');
   else{
     const moved=s.top.id!==lastTop&&s.last!==null;
@@ -277,6 +321,12 @@ function render(){
       h+=`<div data-seat="${i}" class="seat ${i===s.turn?'now':''}" style="left:${x}%;top:${y}px">${av(p.avatar)}<div class="nm">${esc(p.name)} · ${p.count}</div><div class="backs">${'<i></i>'.repeat(Math.min(p.count,8))}</div></div>`;});
     h+=`<div class="center"><button class="card deck" aria-label="اسحب" onclick="api({type:'draw'})">BH</button>${card(s.top,moved?'fly':'',`style="--x:${from[0]}px;--y:${from[1]}px"`)}</div>
     <div class="ring"><span class="dot" style="background:${HEX[s.color]}"></span> ${N[s.color]} · ${esc(s.msg)}</div></div>`;
+    const left=Math.max(0,s.timeLeft-(Date.now()-s.got));
+    if(left){
+      h+=`<div class="clock"><i style="width:${left/s.turnMs*100}%;animation-duration:${left}ms"></i></div>`;
+      endAt=Date.now()+left;
+      h+=`<div class="secs">⏱ <span id="secs">${Math.ceil(left/1000)}</span></div>`;
+    } else endAt=0;
     lastTop=s.top.id;
     const mine=s.players[s.you];
     h+=`<div data-seat="${s.you}" class="seat ${s.turn===s.you?'now':''}" style="position:static;transform:none;margin:auto">${av(mine.avatar)}<div class="nm">${s.turn===s.you?'دورك!':esc(mine.name)}</div></div>`;

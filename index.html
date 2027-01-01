@@ -48,6 +48,34 @@ button:active{transform:translateY(4px);box-shadow:0 1px 0 #9a6400}
 .win{font-size:30px;animation:pop .6s}
 @keyframes pop{from{transform:scale(0) rotate(-20deg)}}
 .list{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin:18px}
+#app{padding-bottom:90px}
+.bar{display:flex;align-items:center;gap:8px;background:#ffffff12;border:1px solid #ffffff22;border-radius:18px;padding:8px;text-align:right}
+.bar .av{margin:0}.bar .who{flex:1;min-width:0}.bar small{display:block;opacity:.7}
+.chip{background:#0008;border-radius:20px;padding:5px 10px;font-weight:800;white-space:nowrap}
+.tile{display:flex;align-items:center;gap:14px;width:100%;margin:12px 0;padding:18px;text-align:right;font-size:20px;border-radius:20px;color:#fff;box-shadow:0 5px 0 #0006,0 10px 20px #0007}
+.tile b{font-size:36px}.tile small{display:block;font-size:13px;font-weight:400;opacity:.85}
+.t1{background:linear-gradient(120deg,#ff5f4e,#b3123a)}.t2{background:linear-gradient(120deg,#3fa9ff,#2b3fb5)}.t3{background:linear-gradient(120deg,#2fd08a,#0b6b55)}
+.panel{background:#ffffff10;border-radius:20px;padding:12px;margin:12px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.item{background:#ffffff12;border-radius:18px;padding:12px}.item button{font-size:14px;padding:8px 12px}
+.sw{width:58px;height:84px;margin:0 auto 8px;border-radius:10px;border:3px solid #fff}.sw.tb{width:96px;height:62px;border-radius:50%;margin-bottom:30px;border-color:#6b3a1c}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#12050cee;z-index:5}
+nav button{flex:1;max-width:150px;background:none;color:#fff9;box-shadow:none;font-size:14px;margin:0}
+nav button.sel{background:#ffffff1c;color:#ffd978}
+.back_red{--back:repeating-linear-gradient(45deg,#c8102e 0 8px,#8d0b20 8px 16px)}
+.back_gold{--back:repeating-linear-gradient(45deg,#f7cf5a 0 8px,#a5740f 8px 16px)}
+.back_ocean{--back:repeating-radial-gradient(circle at 50% 100%,#19b5c9 0 7px,#075a7a 7px 14px)}
+.back_night{--back:radial-gradient(circle at 30% 20%,#fff 0 2px,#0000 3px) 0 0/22px 26px,linear-gradient(#241a5e,#07041c)}
+.back_pearl{--back:radial-gradient(circle at 35% 30%,#fff,#d9cfe8 35%,#9a86b8)}
+.table_green{--felt:radial-gradient(#1f8a5b,#0b4a31 75%)}.table_blue{--felt:radial-gradient(#2368b5,#0a2c5c 75%)}
+.table_red{--felt:radial-gradient(#a8213c,#4d0a1a 75%)}.table_black{--felt:radial-gradient(#3a3a46,#0d0d12 75%)}
+.deck,.backs i,.fx{background:var(--back)!important}
+.table,.sw.tb{background:var(--felt)!important}
+.uno{display:block;margin:10px auto;font-size:26px;padding:16px 34px;border-radius:40px;color:#fff;background:linear-gradient(#ff5f4e,#b3123a);box-shadow:0 5px 0 #6d0620,0 0 24px #ff4d5f}
+.uno.hot{animation:pulse .6s infinite alternate}
+@keyframes pulse{to{transform:scale(1.14)}}
+.fx{position:fixed;width:44px;height:66px;border-radius:8px;border:3px solid #fff;z-index:20;pointer-events:none;box-shadow:0 8px 14px #000a}
+.banner{position:fixed;left:0;right:0;top:32%;font-size:84px;font-weight:900;color:#ffd978;text-shadow:0 6px 0 #9a1030,0 10px 24px #000;z-index:21;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><div id="app"></div>
 <script>
@@ -72,36 +100,77 @@ const SFX={
   lose:()=>seq([392,330,262],.22,'sine'),
   error:()=>tone(150,.2,'sawtooth',.08)
 };
-const TUNE=[262,330,392,523,392,330,294,370,440,587,440,370,220,262,330,440,330,262,247,294,392,494,392,294];
-setInterval(()=>{
-  if(!ac||muted||document.hidden||(s&&s.state==='play'))return;
-  tone(TUNE[noteNo%TUNE.length],.5,'sine',.05);
-  if(noteNo%6===0)tone(TUNE[noteNo%TUNE.length]/2,1.6,'triangle',.05);
-  noteNo++;
-},300);
+const TRACKS=[
+ {name:'هادئة',ms:300,type:'sine',n:[262,330,392,523,392,330,294,370,440,587,440,370,220,262,330,440,330,262,247,294,392,494,392,294]},
+ {name:'حماسية',ms:180,type:'square',n:[330,0,330,392,440,0,392,330,294,0,294,330,392,330,294,0,262,330,392,523,494,392,330,0]},
+ {name:'خليجية',ms:230,type:'triangle',n:[294,311,370,392,370,311,294,0,392,440,466,440,392,370,311,294,370,0,370,392,370,311,294,0]},
+ {name:'ليلية',ms:420,type:'sine',n:[220,330,440,392,0,330,175,262,349,330,0,262]}
+];
+let track=0,timer=null;
+try{track=Number(localStorage.getItem('bhtrack'))%TRACKS.length||0;}catch{}
+function startMusic(){
+  clearInterval(timer);noteNo=0;
+  const t=TRACKS[track];
+  timer=setInterval(()=>{
+    if(!ac||muted||document.hidden||(s&&s.state==='play'))return;
+    const f=t.n[noteNo%t.n.length],vol=t.type==='square'?.018:.05;
+    if(f)tone(f,t.ms/1000*1.6,t.type,vol);
+    if(noteNo%6===0&&f)tone(f/2,t.ms/1000*5,'triangle',.05);
+    noteNo++;
+  },t.ms);
+}
+function setTrack(i){track=i;try{localStorage.setItem('bhtrack',i);}catch{}startMusic();render();}
+startMusic();
 // phones only allow sound after a tap
 addEventListener('pointerdown',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();}catch{}},true);
 addEventListener('click',e=>{if(e.target.closest('button'))SFX.click();},true);
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume();});
 function toggleSound(b){muted=!muted;try{localStorage.setItem('bhmute',muted?'1':'0');}catch{}b.textContent=muted?'🔇':'🔊';}
 const soundBtn=()=>`<button onclick="toggleSound(this)" aria-label="الصوت">${muted?'🔇':'🔊'}</button>`;
+function fly(target,k,delay){
+  const deck=app.querySelector('.deck');
+  if(!deck||!target||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const a=deck.getBoundingClientRect(),z=target.getBoundingClientRect();
+  for(let i=0;i<k;i++){
+    const c=document.createElement('div');c.className='fx '+(prof?prof.back:'back_red');
+    c.style.left=a.left+10+'px';c.style.top=a.top+12+'px';document.body.append(c);
+    const dx=z.left+z.width/2-a.left-32,dy=z.top+z.height/2-a.top-45;
+    const an=c.animate([{transform:'none'},{transform:`translate(${dx/2}px,${dy/2-60}px) rotateY(180deg) scale(1.4)`},{transform:`translate(${dx}px,${dy}px) rotateY(360deg) scale(.7)`}],
+      {duration:650,delay:delay+i*220,easing:'ease-in-out',fill:'backwards'});
+    an.onfinish=()=>c.remove();
+    setTimeout(SFX.draw,delay+i*220);
+  }
+}
+function banner(text){
+  const d=document.createElement('div');d.className='banner';d.textContent=text;document.body.append(d);
+  d.animate([{transform:'scale(0) rotate(-25deg)',opacity:0},{transform:'scale(1.2)',opacity:1,offset:.3},{transform:'scale(1)',opacity:1,offset:.8},{transform:'scale(1.4)',opacity:0}],{duration:1300}).onfinish=()=>d.remove();
+}
+function effects(a,b){
+  if(b.state!=='play')return;
+  const dealt=!a||a.state!=='play';
+  if(a&&dealt)b.players.forEach((p,i)=>fly(app.querySelector(`[data-seat="${i}"]`),3,i*80));
+  if(dealt)return;
+  b.players.forEach((p,i)=>{const k=p.count-a.players[i].count;if(k>0)fly(app.querySelector(`[data-seat="${i}"]`),Math.min(k,6),0);});
+  if(b.top.id!==a.top.id&&(b.top.v==='+2'||b.top.v==='+4'))banner(b.top.v);
+  if(b.msg!==a.msg&&b.msg.endsWith('آخر ورقة!'))banner('BH!');
+}
 function sounds(a,b){
   if(!a)return;
   if(b.state==='play'&&a.state!=='play')SFX.start();
-  else if(b.state==='end'&&a.state==='play')(b.winner===b.players[b.you].name?SFX.win:SFX.lose)();
+  else if(b.state==='end'&&a.state==='play')(b.won?SFX.win:SFX.lose)();
   else if(b.state==='play'){
     if(b.msg.endsWith('آخر ورقة!')&&b.msg!==a.msg)SFX.last();
     else if(b.top.id!==a.top.id)SFX.card();
-    else if(b.players.some((p,i)=>p.count>a.players[i].count))SFX.draw();
+    
     if(b.turn===b.you&&a.turn!==b.you)setTimeout(SFX.turn,350);
   }
 }
 const L={skip:'⊘',rev:'⇄',wild:'★'},N={r:'أحمر',y:'أصفر',g:'أخضر',b:'أزرق'},HEX={r:'#d62839',y:'#e0a100',g:'#2a9d4b',b:'#1d6fd8'};
 const FACES=['🦅','🐪','🐬','🦊','🐯','🐼'];
-let me=null,s=null,es=null,pick=null,lastTop=null,avatar=FACES[0],error='';
-try{me=JSON.parse(sessionStorage.getItem('bh'));avatar=localStorage.getItem('bhav')||avatar;}catch{}
+let me=null,s=null,es=null,pick=null,lastTop=null,error='',prof=null,session='',tab='play',config={};
+try{me=JSON.parse(sessionStorage.getItem('bh'));session=localStorage.getItem('bhsession')||'';}catch{}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const av=a=>`<div class="av">${a.startsWith('data:')?`<img src="${a}" alt="">`:a}</div>`;
+const av=a=>`<div class="av">${/^(data:|https:)/.test(a)?`<img src="${esc(a)}" alt="" referrerpolicy="no-referrer">`:a}</div>`;
 const say=t=>{if(t)SFX.error();error=t;const e=document.getElementById('err');if(e)e.textContent=t;};
 async function api(o){
   say('');
@@ -109,34 +178,79 @@ async function api(o){
     if(!r.ok){say(j.error);return null;}return j;}
   catch{say('تعذر الاتصال');return null;}
 }
-function leave(){if(es)es.close();me=s=pick=lastTop=null;try{sessionStorage.removeItem('bh');}catch{}home();}
+function leave(){if(es)es.close();me=s=pick=lastTop=null;try{sessionStorage.removeItem('bh');}catch{}render();refresh();}
 function connect(){
   es=new EventSource('/events?code='+me.code+'&token='+me.token);
-  es.onmessage=e=>{const prev=s;s=JSON.parse(e.data);sounds(prev,s);render();};
+  es.onmessage=e=>{const prev=s;s=JSON.parse(e.data);sounds(prev,s);render();effects(prev,s);if(s.state==='end'&&prev&&prev.state==='play')setTimeout(refresh,600);};
   es.onerror=()=>{if(es.readyState===2){leave();say('انتهت الغرفة');}};
 }
-async function enter(type){
-  const j=await api({type,avatar,name:document.getElementById('name').value,code:type==='join'?document.getElementById('code').value.trim():undefined});
-  if(j){me=j;try{sessionStorage.setItem('bh',JSON.stringify(j));}catch{}connect();}
+async function post(path,o){
+  say('');
+  try{const r=await fetch(path,{method:'POST',body:JSON.stringify(o)});const j=await r.json();
+    if(!r.ok){say(j.error);return null;}return j;}
+  catch{say('تعذر الاتصال');return null;}
 }
-function setFace(a){avatar=a;try{localStorage.setItem('bhav',a);}catch{}
-  const n=document.getElementById('name').value,c=document.getElementById('code').value;home();
-  document.getElementById('name').value=n;document.getElementById('code').value=c;}
+async function login(credential){
+  const j=await post('/auth',{session,credential});
+  if(!j)return;
+  session=j.session;prof=j.profile;try{localStorage.setItem('bhsession',session);}catch{}
+  render();
+}
+async function refresh(){const j=await post('/auth',{session});if(j){prof=j.profile;if(!s)render();}}
+async function setProfile(o){const j=await post('/profile',{session,...o});if(j){prof=j.profile;render();}}
+async function buy(item){const j=await post('/shop',{session,item});if(j){prof=j.profile;SFX.win();render();}}
+async function enter(type){
+  const code=type==='join'?document.getElementById('code').value.trim():undefined;
+  const j=await api({type,session,code});
+  if(j){me=j;try{sessionStorage.setItem('bh',JSON.stringify(j));}catch{}connect();}
+  return j;
+}
+async function quick(){
+  if(!await enter('create'))return;
+  for(let i=0;i<3;i++)await api({type:'bot'});
+  await api({type:'start'});
+}
+function go(t){tab=t;say('');render();}
 function photo(input){
   const f=input.files[0];if(!f)return;
   const img=new Image(),url=URL.createObjectURL(f);
   img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=128;const m=Math.min(img.width,img.height);
     c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,128,128);
-    URL.revokeObjectURL(url);setFace(c.toDataURL('image/jpeg',.7));};
+    URL.revokeObjectURL(url);setProfile({avatar:c.toDataURL('image/jpeg',.7)});};
   img.onerror=()=>say('الصورة غير مدعومة');
   img.src=url;
 }
+const ITEMS={back:[['back_red','أحمر BH',0],['back_ocean','البحر',150],['back_gold','الذهبي',200],['back_night','الليل',300],['back_pearl','اللؤلؤ',500]],
+  table:[['table_green','خضراء',0],['table_blue','زرقاء',200],['table_red','حمراء',250],['table_black','سوداء',400]]};
+const shopItem=(kind,[id,name,price])=>`<div class="item ${id}"><div class="sw ${kind==='back'?'deck':'tb'}"></div><b>${name}</b><br>${
+  prof[kind]===id?'✅ مستخدم':`<button onclick="buy('${id}')">${prof.owned.includes(id)?'استخدم':'🪙 '+price}</button>`}</div>`;
 function home(){
-  app.innerHTML=`${soundBtn()}<h1>ورقة BH</h1><div id="err">${esc(error)}</div>${av(avatar)}
-  <div class="faces">${FACES.map(x=>`<button class="${x===avatar?'sel':''}" onclick="setFace('${x}')">${x}</button>`).join('')}</div>
-  <label>أو صورتك: <input type="file" accept="image/*" onchange="photo(this)"></label><br>
-  <input id="name" placeholder="اسمك" maxlength="14"><br><button onclick="enter('create')">إنشاء غرفة</button><hr>
-  <input id="code" placeholder="رمز الغرفة" inputmode="numeric"><br><button onclick="enter('join')">دخول</button>`;
+  if(!prof){app.innerHTML=`<h1>ورقة BH</h1><div id="err">${esc(error)}</div><p>جاري التحميل…</p><button onclick="refresh()">إعادة المحاولة</button>`;return;}
+  const codeNow=document.getElementById('code')?.value||'';
+  let h=`<div class="bar">${av(prof.avatar)}<div class="who"><b>${esc(prof.name)}</b><small>فوز ${prof.wins} من ${prof.games}</small></div><span class="chip">🪙 ${prof.coins}</span><span class="chip">💎 ${prof.gems}</span>${soundBtn()}</div><div id="err">${esc(error)}</div>`;
+  if(tab==='play')h+=`<h1>ورقة BH</h1>
+    <button class="tile t1" onclick="quick()"><b>🤖</b><span>لعب سريع<small>ضد 3 بوتات</small></span></button>
+    <button class="tile t2" onclick="enter('create')"><b>👥</b><span>إنشاء غرفة<small>العب مع أصحابك</small></span></button>
+    <div class="panel"><input id="code" placeholder="رمز الغرفة" inputmode="numeric" value="${esc(codeNow)}"><button onclick="enter('join')">دخول</button></div>`;
+  else if(tab==='shop')h+=`<h2>ظهر البطاقات</h2><div class="grid">${ITEMS.back.map(x=>shopItem('back',x)).join('')}</div>
+    <h2>الطاولات</h2><div class="grid">${ITEMS.table.map(x=>shopItem('table',x)).join('')}</div>
+    <div class="panel">💎 <b>الجواهر</b><br>قريباً</div><div class="panel">تجمع النقود من اللعب، والفوز يعطيك أكثر.</div>`;
+  else h+=`<div class="panel"><h3>الحساب</h3>${prof.google?'<p>✅ مسجل بحساب Google</p>':config.clientId?'<div id="gbtn" style="display:flex;justify-content:center"></div>':'<p>دخول Google غير مفعّل بعد</p>'}
+      ${config.saved?'':'<p><small>الحفظ الدائم غير مفعّل، وتقدمك ممكن ينمسح عند إعادة تشغيل الخادم.</small></p>'}
+      <input id="pname" maxlength="14" value="${esc(prof.name)}"><button onclick="setProfile({name:document.getElementById('pname').value})">حفظ الاسم</button>
+      <div class="faces">${FACES.map(x=>`<button class="${x===prof.avatar?'sel':''}" onclick="setProfile({avatar:'${x}'})">${x}</button>`).join('')}</div>
+      <label>صورتك: <input type="file" accept="image/*" onchange="photo(this)"></label></div>
+    <div class="panel"><h3>موسيقى القائمة</h3>${TRACKS.map((t,i)=>`<button class="${i===track?'uno':''}" style="display:inline-block;font-size:16px;padding:10px 16px" onclick="setTrack(${i})">🎵 ${t.name}</button>`).join('')}</div>`;
+  h+=`<nav>${[['play','🎮 العب'],['shop','🛒 المتجر'],['set','⚙️ الإعدادات']].map(([k,t])=>`<button class="${tab===k?'sel':''}" onclick="go('${k}')">${t}</button>`).join('')}</nav>`;
+  app.innerHTML=h;
+  const g=document.getElementById('gbtn');
+  if(g&&window.google){google.accounts.id.initialize({client_id:config.clientId,callback:r=>login(r.credential)});google.accounts.id.renderButton(g,{theme:'filled_blue',size:'large',shape:'pill'});}
+}
+async function boot(){
+  try{config=await(await fetch('/config')).json();}catch{}
+  if(config.clientId){const t=document.createElement('script');t.src='https://accounts.google.com/gsi/client';t.onload=()=>{if(!s)render();};document.head.append(t);}
+  await login();
+  if(me)connect();
 }
 const face=c=>L[c.v]||c.v;
 const card=(c,cls='',attr='')=>`<button class="card ${c.c} ${cls}" ${attr}><small>${face(c)}</small>${face(c)}</button>`;
@@ -146,6 +260,8 @@ function choose(color){const id=pick;pick=null;api({type:'play',card:id,color});
 const SEATS={2:[[50,0]],3:[[17,50],[83,50]],4:[[15,95],[50,0],[85,95]]};
 const FROM={2:[[0,-150]],3:[[-130,-90],[130,-90]],4:[[-140,-40],[0,-150],[140,-40]]};
 function render(){
+  if(!s){home();return;}
+  document.body.className=prof?prof.back+' '+prof.table:'';
   const old=app.querySelector('.hand'),scroll=old?old.scrollLeft:null;
   const n=s.players.length,rel=i=>(i-s.you+n)%n;
   let h=`<div class="top"><span>رمز الغرفة: <b>${s.code}</b></span><span>${soundBtn()}<button onclick="leave()">خروج</button></span></div><div id="err">${esc(error)}</div>`;
@@ -158,19 +274,19 @@ function render(){
     const from=!moved?[0,0]:rel(s.last)===0?[0,220]:FROM[n][rel(s.last)-1];
     h+='<div class="stage"><div class="table"></div>';
     s.players.forEach((p,i)=>{if(i===s.you)return;const [x,y]=SEATS[n][rel(i)-1];
-      h+=`<div class="seat ${i===s.turn?'now':''}" style="left:${x}%;top:${y}px">${av(p.avatar)}<div class="nm">${esc(p.name)} · ${p.count}</div><div class="backs">${'<i></i>'.repeat(Math.min(p.count,8))}</div></div>`;});
+      h+=`<div data-seat="${i}" class="seat ${i===s.turn?'now':''}" style="left:${x}%;top:${y}px">${av(p.avatar)}<div class="nm">${esc(p.name)} · ${p.count}</div><div class="backs">${'<i></i>'.repeat(Math.min(p.count,8))}</div></div>`;});
     h+=`<div class="center"><button class="card deck" aria-label="اسحب" onclick="api({type:'draw'})">BH</button>${card(s.top,moved?'fly':'',`style="--x:${from[0]}px;--y:${from[1]}px"`)}</div>
     <div class="ring"><span class="dot" style="background:${HEX[s.color]}"></span> ${N[s.color]} · ${esc(s.msg)}</div></div>`;
     lastTop=s.top.id;
     const mine=s.players[s.you];
-    h+=`<div class="seat ${s.turn===s.you?'now':''}" style="position:static;transform:none;margin:auto">${av(mine.avatar)}<div class="nm">${s.turn===s.you?'دورك!':esc(mine.name)}</div></div>`;
+    h+=`<div data-seat="${s.you}" class="seat ${s.turn===s.you?'now':''}" style="position:static;transform:none;margin:auto">${av(mine.avatar)}<div class="nm">${s.turn===s.you?'دورك!':esc(mine.name)}</div></div>`;
     if(pick!==null&&s.turn===s.you) h+='<div class="pick">'+Object.keys(N).map(c=>`<button class="${c}" onclick="choose('${c}')">${N[c]}</button>`).join('')+'</div>';
     h+='<div class="hand">'+s.hand.map(c=>card(c,c.ok?'ok':'dim',`onclick="play(${c.id},'${c.c}')"`)).join('')+'</div>';
     if(s.turn===s.you) h+=s.drawn?`<button onclick="api({type:'pass'})">مرّر</button>`:`<button onclick="api({type:'draw'})">اسحب ورقة</button>`;
-    h+=`<button onclick="api({type:'last'})">آخر ورقة!</button>`;
+    if(mine.count<=2) h+=`<button class="uno ${s.turn===s.you?'hot':''}" onclick="api({type:'last'})">آخر ورقة!</button>`;
   }
   app.innerHTML=h;
   if(scroll!==null){const e=app.querySelector('.hand');if(e)e.scrollLeft=scroll;}
 }
-me?connect():home();
+render();boot();
 </script></body></html>

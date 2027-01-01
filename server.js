@@ -2,6 +2,78 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const rooms = new Map(), COLORS = ['r','y','g','b'], FACES = ['🦅','🐪','🐬','🦊','🐯','🐼'];
 
 const rand = n => crypto.randomInt(n);
+
+// ---- accounts, coins and shop ----
+const CLIENT_ID=process.env.GOOGLE_CLIENT_ID||'';
+const DB_URL=process.env.UPSTASH_REDIS_REST_URL||'', DB_TOKEN=process.env.UPSTASH_REDIS_REST_TOKEN||'';
+const SECRET=process.env.SESSION_SECRET||DB_TOKEN||crypto.randomBytes(32).toString('hex');
+const SHOP={back_red:0,back_gold:200,back_ocean:150,back_night:300,back_pearl:500,table_green:0,table_blue:200,table_red:250,table_black:400};
+const mem=new Map(), locks=new Map();
+async function redis(cmd){
+  const r=await fetch(DB_URL,{method:'POST',headers:{authorization:'Bearer '+DB_TOKEN},body:JSON.stringify(cmd),signal:AbortSignal.timeout(8000)});
+  if(!r.ok) throw new Error('db '+r.status);
+  return (await r.json()).result;
+}
+async function load(uid){ if(!DB_URL) return mem.get(uid)||null; const v=await redis(['GET','bh:'+uid]); return v?JSON.parse(v):null; }
+async function save(uid,p){ if(DB_URL) await redis(['SET','bh:'+uid,JSON.stringify(p)]); else mem.set(uid,p); }
+// one change at a time per account, so coins are never lost or spent twice
+function update(uid,fn){
+  const next=(locks.get(uid)||Promise.resolve()).catch(()=>{}).then(async()=>{
+    const p=await load(uid)||fresh(); const out=fn(p); await save(uid,p); return {p,out};
+  });
+  locks.set(uid,next); return next;
+}
+const fresh=()=>({name:'لاعب',avatar:'🦅',coins:100,gems:0,owned:['back_red','table_green'],back:'back_red',table:'table_green',wins:0,games:0,google:false});
+const sign=uid=>uid+'.'+crypto.createHmac('sha256',SECRET).update(uid).digest('base64url');
+const who=t=>{t=String(t||'');const uid=t.slice(0,t.lastIndexOf('.'));const a=Buffer.from(t),b=Buffer.from(sign(uid));return uid&&a.length===b.length&&crypto.timingSafeEqual(a,b)?uid:null;};
+async function googleUser(credential){
+  const r=await fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(credential),{signal:AbortSignal.timeout(8000)});
+  if(!r.ok) return null;
+  const j=await r.json();
+  if(!CLIENT_ID||j.aud!==CLIENT_ID||!['accounts.google.com','https://accounts.google.com'].includes(j.iss)||Number(j.exp)*1000<Date.now()) return null;
+  return j;
+}
+const GPIC=/^https:\/\/lh\d\.googleusercontent\.com\/[\w\-\/=.]+$/;
+function reward(room,winner){
+  const humans=room.players.filter(p=>!p.bot);
+  for(const p of humans){
+    const won=room.players[winner]===p, coins=humans.length>1?(won?60:15):(won?25:5);
+    update(p.uid,q=>{q.coins+=coins;q.games++;if(won)q.wins++;}).catch(e=>console.error(e.message));
+  }
+}
+async function account(path,m){
+  if(path==='/auth'){
+    let uid=who(m.session);
+    if(m.credential){
+      const g=await googleUser(String(m.credential));
+      if(!g) return [401,{error:'فشل تسجيل الدخول'}];
+      uid='g:'+g.sub;
+      const {p}=await update(uid,p=>{
+        if(!p.google){p.google=true;p.name=String(g.given_name||g.name||'لاعب').slice(0,14);if(GPIC.test(g.picture||''))p.avatar=g.picture;}
+      });
+      return [200,{session:sign(uid),profile:p}];
+    }
+    if(!uid) uid='x:'+crypto.randomUUID();
+    const {p}=await update(uid,()=>{});
+    return [200,{session:sign(uid),profile:p}];
+  }
+  const uid=who(m.session); if(!uid) return [401,{error:'سجل الدخول من جديد'}];
+  const {p,out}=await update(uid,p=>{
+    if(path==='/profile'){
+      const name=String(m.name||'').trim().slice(0,14); if(name) p.name=name;
+      const a=String(m.avatar||'');
+      if(FACES.includes(a)||GPIC.test(a)||(a.length<=20000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a))) p.avatar=a;
+      return;
+    }
+    const item=String(m.item); if(!Object.hasOwn(SHOP,item)) return 'غير موجود';
+    if(!p.owned.includes(item)){
+      if(p.coins<SHOP[item]) return 'النقود ما تكفي';
+      p.coins-=SHOP[item]; p.owned.push(item);
+    }
+    p[item.split('_')[0]]=item;
+  });
+  return out?[400,{error:out}]:[200,{profile:p}];
+}
 function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]];} return a; }
 function makeDeck(){
   const d=[]; let id=0; const add=(c,v)=>d.push({id:id++,c,v});
@@ -60,7 +132,7 @@ function act(room,idx,m){
   p.hand.splice(i,1); room.pile.push(card); room.last=idx;
   room.color=card.c==='w'?m.color:card.c;
   room.msg=p.name+' لعب ورقة';
-  if(!p.hand.length){ room.state='end'; room.winner=p.name; return; }
+  if(!p.hand.length){ room.state='end'; room.winner=p.name; reward(room,idx); return; }
   if(p.hand.length===1&&!p.said){ draw(room,p,2); room.msg=p.name+' نسي "آخر ورقة" وسحب 2'; }
   if(p.hand.length!==1) p.said=false;
   const two=room.players.length===2;
@@ -73,7 +145,7 @@ const view=(room,p)=>({code:room.code,state:room.state,you:room.players.indexOf(
   color:room.color,top:room.pile[room.pile.length-1]||null,winner:room.winner,msg:room.msg,
   hand:p.hand.map(c=>({...c,ok:room.state==='play'&&room.players[room.turn]===p&&playable(room,c)&&(room.drawn===null||room.drawn===c.id)})),
   drawn:room.players[room.turn]===p&&room.drawn!==null,
-  last:room.last??null,players:room.players.map(q=>({avatar:q.avatar,name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
+  last:room.last??null,won:room.state==='end'&&room.winner===p.name,players:room.players.map(q=>({avatar:q.avatar,name:q.name,count:q.hand.length,online:!!q.res||!!q.bot}))});
 function botTurn(room){
   room.timer=null;
   const idx=room.turn, p=room.players[idx];
@@ -110,12 +182,24 @@ const server=http.createServer((req,res)=>{
     req.on('close',()=>{clearInterval(beat); if(p.res===res){p.res=null;push(room);}});
     return;
   }
+  if(req.method==='GET'&&url.pathname==='/config') return json(res,200,{clientId:CLIENT_ID,saved:!!DB_URL});
+  if(req.method==='POST'&&['/auth','/profile','/shop'].includes(url.pathname)){
+    let body=''; req.on('data',d=>{body+=d; if(body.length>30000) req.destroy();});
+    req.on('end',async()=>{
+      try{const [code,out]=await account(url.pathname,JSON.parse(body)||{}); json(res,code,out);}
+      catch(e){console.error(e.message); json(res,500,{error:'خطأ بالخادم'});}
+    });
+    return;
+  }
   if(req.method==='POST'&&url.pathname==='/api'){
     let body=''; req.on('data',d=>{body+=d; if(body.length>30000) req.destroy();});
-    req.on('end',()=>{
+    req.on('end',async()=>{
       let m; try{m=JSON.parse(body)||{};}catch{return json(res,400,{error:'طلب خاطئ'});}
       if(m.type==='create'||m.type==='join'){
-        const name=String(m.name||'').trim().slice(0,14); if(!name) return json(res,400,{error:'اكتب اسمك'});
+        const uid=who(m.session); let prof=null;
+        try{prof=uid&&await load(uid);}catch(e){console.error(e.message);}
+        if(!prof) return json(res,401,{error:'سجل الدخول من جديد'});
+        const name=prof.name;
         let room;
         if(m.type==='create'){
           if(rooms.size>=500) return json(res,503,{error:'الخادم مزدحم'});
@@ -127,9 +211,8 @@ const server=http.createServer((req,res)=>{
           if(room.state!=='lobby') return json(res,400,{error:'اللعبة بدأت'});
           if(room.players.length>=4) return json(res,400,{error:'الغرفة ممتلئة'});
         }
-        const a=String(m.avatar||'');
-        const avatar=a.length<=20000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a)?a:(FACES.includes(a)?a:FACES[0]);
-        const p={name,avatar,token:crypto.randomUUID(),hand:[],res:null}; room.players.push(p); push(room);
+        const p={name,uid,avatar:prof.avatar,token:crypto.randomUUID(),hand:[],res:null};
+        room.players.push(p); push(room);
         return json(res,200,{code:room.code,token:p.token});
       }
       const room=rooms.get(String(m.code)); const idx=room?room.players.findIndex(q=>q.token===m.token):-1;
